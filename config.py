@@ -34,3 +34,21 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./data/market.db"
     redis_url: Optional[str] = None
 
+    tick_poll_interval_ms: int = 800
+    stale_tick_threshold_sec: int = 15
+    disconnected_threshold_sec: int = 45
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @property
+    def symbol_candidates(self) -> List[str]:
+        return [s.strip() for s in self.mt5_symbol_candidates.split(",") if s.strip()]
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [s.strip() for s in self.cors_origins.split(",") if s.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
