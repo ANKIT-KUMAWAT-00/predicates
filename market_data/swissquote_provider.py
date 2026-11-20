@@ -102,3 +102,41 @@ class SwissquoteLiveProvider(MarketDataProvider):
         if not isinstance(payload, list) or not payload:
             return None
 
+        # Pick best/tightest live server quote (prefer prime/elite or tightest spread)
+        best_bid = None
+        best_ask = None
+        best_spread = float("inf")
+        best_ts = None
+        server_label = "Swissquote"
+
+        for entry in payload:
+            ts = int(entry.get("ts") or 0)
+            topo = entry.get("topo") or {}
+            srv = topo.get("server", "Swissquote")
+            for profile in entry.get("spreadProfilePrices", []):
+                bid = float(profile.get("bid", 0))
+                ask = float(profile.get("ask", 0))
+                if bid > 0 and ask >= bid:
+                    sp = ask - bid
+                    if sp < best_spread:
+                        best_spread = sp
+                        best_bid = bid
+                        best_ask = ask
+                        best_ts = ts
+                        server_label = f"{srv}:{profile.get('spreadProfile', 'bbo')}"
+
+        if best_bid is None or best_ask is None:
+            return None
+
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=best_bid,
+            ask=best_ask,
+            timestamp_ms=best_ts if best_ts and best_ts > 0 else None,
+            volume=1.0,
+            note=f"Live Spot BBO ({server_label})",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
