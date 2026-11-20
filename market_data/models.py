@@ -94,3 +94,40 @@ class Candle(BaseModel):
     timeframe: Timeframe = Timeframe.M1
 
 
+class DataQualityReport(BaseModel):
+    total_candles: int
+    duplicates_removed: int
+    invalid_candles_dropped: int
+    missing_intervals: int
+    missing_timestamps: List[int] = Field(default_factory=list)
+    first_timestamp: Optional[int] = None
+    last_timestamp: Optional[int] = None
+
+
+class ProviderInfo(BaseModel):
+    id: str
+    name: str
+    category: str  # "broker" | "spot_free" | "exchange_proxy" | "futures_proxy" | "api_key"
+    is_available: bool
+    is_spot_xauusd: bool
+    supports_historical: bool
+    supports_live_ticks: bool
+    default_symbol: str
+    supported_symbols: List[str] = Field(default_factory=list)
+    limitations: str
+    unavailable_reason: Optional[str] = None
+
+
+class ProviderRuntimeStatus(BaseModel):
+    active_provider: str
+    active_provider_name: str
+    symbol: str
+    connection_state: ConnectionState
+    last_update_ms: Optional[int] = None
+    last_update_iso: Optional[str] = None
+    age_seconds: Optional[float] = None
+    error_message: Optional[str] = None
+    limitations: str = ""
+    is_spot_xauusd: bool = True
+    available_providers: List[ProviderInfo] = Field(default_factory=list)
+    spot_reference_quote: Optional[QuoteTick] = None
