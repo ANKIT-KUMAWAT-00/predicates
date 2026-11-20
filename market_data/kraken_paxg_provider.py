@@ -112,3 +112,29 @@ class KrakenPAXGProvider(MarketDataProvider):
             )
         return candles
 
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        sym = self.resolve_symbol(symbol)
+        resp = await self._client.get(f"{self.BASE_URL}/Ticker", params={"pair": "PAXGUSD"})
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("error"):
+            return None
+        result = data.get("result", {})
+        pair_data = next((v for v in result.values() if isinstance(v, dict)), None)
+        if not pair_data:
+            return None
+        ask = float(pair_data["a"][0])
+        bid = float(pair_data["b"][0])
+        vol_24h = float(pair_data["v"][0])
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=bid,
+            ask=ask,
+            timestamp_ms=int(datetime.now(timezone.utc).timestamp() * 1000),
+            volume=1.0,
+            note=f"Kraken PAXG/USD 24/7 Live BBO (24h vol: {vol_24h:.2f})",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
