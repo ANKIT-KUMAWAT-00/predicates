@@ -80,3 +80,17 @@ class QuoteTick(BaseModel):
         )
 
 
+class Candle(BaseModel):
+    time: int = Field(..., description="UTC Unix epoch seconds aligned to timeframe start")
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0.0
+    tick_count: int = 1
+    is_closed: bool = True
+    provider: str = ""
+    symbol: str = ""
+    timeframe: Timeframe = Timeframe.M1
+
+
