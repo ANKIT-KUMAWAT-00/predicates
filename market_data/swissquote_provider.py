@@ -75,3 +75,30 @@ class SwissquoteLiveProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        sym = self.resolve_symbol(symbol)
+        # Try loading target timeframe directly from local persisted store first
+        stored = await self.storage.load_candles(self.provider_id, sym, timeframe, limit=limit)
+        if stored:
+            return stored
+        # Fallback: resample locally persisted 1m candles if available
+        if timeframe != Timeframe.M1:
+            m1 = await self.storage.load_candles(self.provider_id, sym, Timeframe.M1, limit=limit * 60)
+            if m1:
+                resampled = resample_candles(m1, timeframe, self.provider_id, sym)
+                return resampled[-limit:]
+        return []
+
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        sym = self.resolve_symbol(symbol)
+        resp = await self._client.get(self._endpoint(sym))
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, list) or not payload:
+            return None
+
