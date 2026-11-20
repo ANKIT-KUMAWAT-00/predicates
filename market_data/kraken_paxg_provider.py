@@ -26,3 +26,37 @@ class KrakenPAXGProvider(MarketDataProvider):
     def default_symbol(self) -> str:
         return "PAXG/USD"
 
+    async def check_availability(self) -> ProviderInfo:
+        try:
+            q = await self.fetch_latest_quote(self.default_symbol)
+            ok = q is not None and q.bid > 0
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="exchange_proxy",
+                is_available=ok,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="PAXG/USD",
+                supported_symbols=["PAXG/USD", "PAXGUSD"],
+                limitations=(
+                    "PAXG/USD is tokenized physical gold (1 PAXG = 1 troy oz) trading 24/7 on Kraken. "
+                    "Trades at a small crypto-market premium/discount vs OTC Spot XAU/USD; ideal free 24/7 historical + live feed when MT5 is absent."
+                ),
+            )
+        except Exception as exc:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="exchange_proxy",
+                is_available=False,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="PAXG/USD",
+                supported_symbols=["PAXG/USD"],
+                limitations="Kraken public PAXG/USD feed.",
+                unavailable_reason=str(exc),
+            )
+
