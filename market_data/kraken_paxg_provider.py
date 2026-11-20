@@ -60,3 +60,55 @@ class KrakenPAXGProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        sym = self.resolve_symbol(symbol)
+        interval_map = {
+            Timeframe.M1: 1,
+            Timeframe.M5: 5,
+            Timeframe.M15: 15,
+            Timeframe.M30: 30,
+            Timeframe.H1: 60,
+        }
+        resp = await self._client.get(
+            f"{self.BASE_URL}/OHLC",
+            params={"pair": "PAXGUSD", "interval": interval_map[timeframe]},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("error"):
+            raise RuntimeError(f"Kraken OHLC error: {data['error']}")
+        result = data.get("result", {})
+        rows = None
+        for k, v in result.items():
+            if k != "last" and isinstance(v, list):
+                rows = v
+                break
+        if not rows:
+            return []
+
+        rows = rows[-limit:]
+        candles: List[Candle] = []
+        for idx, r in enumerate(rows):
+            # [time, open, high, low, close, vwap, volume, count]
+            candles.append(
+                Candle(
+                    time=int(r[0]),
+                    open=float(r[1]),
+                    high=float(r[2]),
+                    low=float(r[3]),
+                    close=float(r[4]),
+                    volume=float(r[6]),
+                    tick_count=int(r[7]),
+                    is_closed=idx < len(rows) - 1,
+                    provider=self.provider_id,
+                    symbol=sym,
+                    timeframe=timeframe,
+                )
+            )
+        return candles
+
