@@ -28,3 +28,55 @@ class Timeframe(str, Enum):
         return (epoch_sec // step) * step
 
 
+class ConnectionState(str, Enum):
+    LIVE = "LIVE"
+    DELAYED = "DELAYED"
+    DISCONNECTED = "DISCONNECTED"
+
+
+class QuoteTick(BaseModel):
+    provider: str
+    symbol: str
+    bid: float
+    ask: float
+    mid: float
+    spread: float
+    spread_bps: float
+    timestamp_ms: int
+    timestamp_iso: str
+    volume: float = 0.0
+    is_live: bool = True
+    note: Optional[str] = None
+
+    @classmethod
+    def from_bid_ask(
+        cls,
+        provider: str,
+        symbol: str,
+        bid: float,
+        ask: float,
+        timestamp_ms: Optional[int] = None,
+        volume: float = 0.0,
+        note: Optional[str] = None,
+    ) -> "QuoteTick":
+        ts_ms = timestamp_ms or int(datetime.now(timezone.utc).timestamp() * 1000)
+        mid = round((bid + ask) / 2.0, 4)
+        spread = round(max(0.0, ask - bid), 4)
+        spread_bps = round((spread / mid) * 10_000, 2) if mid > 0 else 0.0
+        ts_iso = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).isoformat()
+        return cls(
+            provider=provider,
+            symbol=symbol,
+            bid=round(bid, 4),
+            ask=round(ask, 4),
+            mid=mid,
+            spread=spread,
+            spread_bps=spread_bps,
+            timestamp_ms=ts_ms,
+            timestamp_iso=ts_iso,
+            volume=volume,
+            is_live=True,
+            note=note,
+        )
+
+
