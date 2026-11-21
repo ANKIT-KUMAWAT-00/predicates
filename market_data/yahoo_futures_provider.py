@@ -61,3 +61,62 @@ class YahooFuturesProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        sym = self.resolve_symbol(symbol)
+        range_map = {
+            Timeframe.M1: "5d",
+            Timeframe.M5: "1mo",
+            Timeframe.M15: "1mo",
+            Timeframe.M30: "1mo",
+            Timeframe.H1: "3mo",
+        }
+        resp = await self._client.get(
+            f"{self.BASE_URL}/{sym}",
+            params={"interval": timeframe.value, "range": range_map[timeframe]},
+        )
+        resp.raise_for_status()
+        chart = resp.json().get("chart", {})
+        results = chart.get("result") or []
+        if not results:
+            return []
+
+        res = results[0]
+        timestamps = res.get("timestamp") or []
+        quote = (res.get("indicators") or {}).get("quote", [{}])[0]
+        opens = quote.get("open") or []
+        highs = quote.get("high") or []
+        lows = quote.get("low") or []
+        closes = quote.get("close") or []
+        vols = quote.get("volume") or []
+
+        candles: List[Candle] = []
+        for idx, ts in enumerate(timestamps):
+            o = opens[idx] if idx < len(opens) else None
+            h = highs[idx] if idx < len(highs) else None
+            l = lows[idx] if idx < len(lows) else None
+            c = closes[idx] if idx < len(closes) else None
+            v = vols[idx] if idx < len(vols) else 0
+            if None in (o, h, l, c):
+                continue
+            candles.append(
+                Candle(
+                    time=int(ts),
+                    open=float(o),
+                    high=float(h),
+                    low=float(l),
+                    close=float(c),
+                    volume=float(v or 0),
+                    tick_count=max(1, int(v or 1)),
+                    is_closed=idx < len(timestamps) - 1,
+                    provider=self.provider_id,
+                    symbol=sym,
+                    timeframe=timeframe,
+                )
+            )
+        return candles[-limit:]
+
