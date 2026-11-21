@@ -126,3 +126,31 @@ class OandaProvider(MarketDataProvider):
             )
         return candles
 
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        if not self.settings.oanda_account_id:
+            return None
+        inst = self._normalize_instrument(symbol)
+        resp = await self._client.get(
+            f"{self.base_url}/accounts/{self.settings.oanda_account_id}/pricing",
+            params={"instruments": inst},
+        )
+        resp.raise_for_status()
+        prices = resp.json().get("prices", [])
+        if not prices:
+            return None
+        p = prices[0]
+        bid = float(p["bids"][0]["price"])
+        ask = float(p["asks"][0]["price"])
+        ts_ms = int(datetime.fromisoformat(p["time"].replace("Z", "+00:00")).timestamp() * 1000)
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=inst,
+            bid=bid,
+            ask=ask,
+            timestamp_ms=ts_ms,
+            volume=1.0,
+            note="OANDA v20 Spot XAU_USD",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
