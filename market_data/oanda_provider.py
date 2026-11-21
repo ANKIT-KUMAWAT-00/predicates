@@ -86,3 +86,43 @@ class OandaProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        inst = self._normalize_instrument(symbol)
+        gran_map = {
+            Timeframe.M1: "M1",
+            Timeframe.M5: "M5",
+            Timeframe.M15: "M15",
+            Timeframe.M30: "M30",
+            Timeframe.H1: "H1",
+        }
+        resp = await self._client.get(
+            f"{self.base_url}/instruments/{inst}/candles",
+            params={"granularity": gran_map[timeframe], "count": min(limit, 5000), "price": "M"},
+        )
+        resp.raise_for_status()
+        candles: List[Candle] = []
+        for c in resp.json().get("candles", []):
+            mid = c.get("mid") or {}
+            ts = int(datetime.fromisoformat(c["time"].replace("Z", "+00:00")).timestamp())
+            candles.append(
+                Candle(
+                    time=ts,
+                    open=float(mid["o"]),
+                    high=float(mid["h"]),
+                    low=float(mid["l"]),
+                    close=float(mid["c"]),
+                    volume=float(c.get("volume", 0)),
+                    tick_count=int(c.get("volume", 1)),
+                    is_closed=bool(c.get("complete", True)),
+                    provider=self.provider_id,
+                    symbol=inst,
+                    timeframe=timeframe,
+                )
+            )
+        return candles
+
