@@ -27,3 +27,37 @@ class YahooFuturesProvider(MarketDataProvider):
     def default_symbol(self) -> str:
         return "GC=F"
 
+    async def check_availability(self) -> ProviderInfo:
+        try:
+            q = await self.fetch_latest_quote(self.default_symbol)
+            ok = q is not None and q.mid > 0
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="futures_proxy",
+                is_available=ok,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="GC=F",
+                supported_symbols=["GC=F"],
+                limitations=(
+                    "COMEX Gold Futures (GC=F), not OTC Spot XAU/USD: includes futures-spot basis/carry, "
+                    "COMEX daily settlement breaks, and no live Bid/Ask spread."
+                ),
+            )
+        except Exception as exc:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="futures_proxy",
+                is_available=False,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="GC=F",
+                supported_symbols=["GC=F"],
+                limitations="COMEX Gold Futures (GC=F) via Yahoo Finance.",
+                unavailable_reason=str(exc),
+            )
+
