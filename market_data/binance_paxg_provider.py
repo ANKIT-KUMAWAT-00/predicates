@@ -60,3 +60,26 @@ class BinancePAXGProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        sym = self.resolve_symbol(symbol)
+        resp = await self._client.get(
+            f"{self.BASE_URL}/klines",
+            params={"symbol": "PAXGUSDT", "interval": timeframe.value, "limit": min(limit, 1000)},
+        )
+        resp.raise_for_status()
+        rows = resp.json()
+        candles: List[Candle] = []
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        for r in rows:
+            close_time_ms = int(r[6])
+            candles.append(
+                Candle(
+                    time=int(r[0]) // 1000,
+                    open=float(r[1]),
+                    high=float(r[2]),
+                    low=float(r[3]),
