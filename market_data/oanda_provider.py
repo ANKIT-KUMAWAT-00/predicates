@@ -36,3 +36,53 @@ class OandaProvider(MarketDataProvider):
     def default_symbol(self) -> str:
         return "XAU_USD"
 
+    def _normalize_instrument(self, symbol: Optional[str]) -> str:
+        s = (symbol or self.default_symbol).strip().upper()
+        if s in {"XAUUSD", "XAU/USD", "GOLD"}:
+            return "XAU_USD"
+        return s.replace("/", "_")
+
+    async def check_availability(self) -> ProviderInfo:
+        if not self.settings.oanda_api_key or not self.settings.oanda_account_id:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU_USD",
+                supported_symbols=["XAU_USD"],
+                limitations="Requires free OANDA Practice API key & Account ID in .env.",
+                unavailable_reason="OANDA_API_KEY / OANDA_ACCOUNT_ID not configured.",
+            )
+        try:
+            q = await self.fetch_latest_quote("XAU_USD")
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=q is not None,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU_USD",
+                supported_symbols=["XAU_USD"],
+                limitations="OANDA Practice/Live FX & Bullion feed.",
+            )
+        except Exception as exc:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU_USD",
+                supported_symbols=["XAU_USD"],
+                limitations="Requires OANDA API key.",
+                unavailable_reason=str(exc),
+            )
+
