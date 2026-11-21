@@ -120,3 +120,30 @@ class YahooFuturesProvider(MarketDataProvider):
             )
         return candles[-limit:]
 
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        sym = self.resolve_symbol(symbol)
+        resp = await self._client.get(
+            f"{self.BASE_URL}/{sym}",
+            params={"interval": "1m", "range": "1d"},
+        )
+        resp.raise_for_status()
+        results = resp.json().get("chart", {}).get("result") or []
+        if not results:
+            return None
+        meta = results[0].get("meta", {})
+        price = float(meta.get("regularMarketPrice") or 0)
+        if price <= 0:
+            return None
+        mkt_ts = int(meta.get("regularMarketTime") or datetime.now(timezone.utc).timestamp())
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=price,
+            ask=price,
+            timestamp_ms=mkt_ts * 1000,
+            volume=1.0,
+            note="COMEX Futures last trade (no bid/ask spread)",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
