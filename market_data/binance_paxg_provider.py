@@ -26,3 +26,37 @@ class BinancePAXGProvider(MarketDataProvider):
     def default_symbol(self) -> str:
         return "PAXGUSDT"
 
+    async def check_availability(self) -> ProviderInfo:
+        try:
+            q = await self.fetch_latest_quote(self.default_symbol)
+            ok = q is not None and q.bid > 0
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="exchange_proxy",
+                is_available=ok,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="PAXGUSDT",
+                supported_symbols=["PAXGUSDT", "PAXG/USDT"],
+                limitations=(
+                    "PAXGUSDT is tokenized physical gold quoted in USDT on Binance (24/7). "
+                    "May trade slightly below/above OTC Spot XAU/USD due to USDT peg & crypto orderflow."
+                ),
+            )
+        except Exception as exc:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="exchange_proxy",
+                is_available=False,
+                is_spot_xauusd=False,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="PAXGUSDT",
+                supported_symbols=["PAXGUSDT"],
+                limitations="Binance public PAXGUSDT feed.",
+                unavailable_reason=str(exc),
+            )
+
