@@ -83,3 +83,31 @@ class BinancePAXGProvider(MarketDataProvider):
                     open=float(r[1]),
                     high=float(r[2]),
                     low=float(r[3]),
+                    close=float(r[4]),
+                    volume=float(r[5]),
+                    tick_count=int(r[8]),
+                    is_closed=close_time_ms < now_ms,
+                    provider=self.provider_id,
+                    symbol=sym,
+                    timeframe=timeframe,
+                )
+            )
+        return candles
+
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        sym = self.resolve_symbol(symbol)
+        resp = await self._client.get(f"{self.BASE_URL}/ticker/bookTicker", params={"symbol": "PAXGUSDT"})
+        resp.raise_for_status()
+        d = resp.json()
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=float(d["bidPrice"]),
+            ask=float(d["askPrice"]),
+            timestamp_ms=int(datetime.now(timezone.utc).timestamp() * 1000),
+            volume=1.0,
+            note="Binance PAXGUSDT Live BookTicker",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
