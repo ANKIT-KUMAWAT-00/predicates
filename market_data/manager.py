@@ -88,3 +88,46 @@ class MarketDataManager:
             if close_fn:
                 await close_fn()
 
+    async def refresh_providers(self) -> List[ProviderInfo]:
+        checks = await asyncio.gather(
+            *(p.check_availability() for p in self.providers.values()),
+            return_exceptions=True,
+        )
+        infos: List[ProviderInfo] = []
+        for pid, res in zip(self.providers.keys(), checks):
+            if isinstance(res, Exception):
+                info = ProviderInfo(
+                    id=pid,
+                    name=self.providers[pid].provider_name,
+                    category="unknown",
+                    is_available=False,
+                    is_spot_xauusd=False,
+                    supports_historical=False,
+                    supports_live_ticks=False,
+                    default_symbol=self.providers[pid].default_symbol,
+                    limitations="Availability check failed.",
+                    unavailable_reason=str(res),
+                )
+            else:
+                info = res
+            self.provider_infos[pid] = info
+            infos.append(info)
+        return infos
+
+    async def _select_initial_provider(self) -> None:
+        pref = self.settings.market_data_provider.lower()
+        if pref != "auto" and pref in self.providers:
+            info = self.provider_infos.get(pref)
+            if info and info.is_available:
+                self.active_provider_id = pref
+                self.active_symbol = info.default_symbol
+                return
+
+        # Auto priority: MT5 -> OANDA -> TwelveData -> Kraken/Binance (if historical needed) or Swissquote
+        for pid in ("mt5", "oanda", "twelvedata"):
+            info = self.provider_infos.get(pid)
+            if info and info.is_available:
+                self.active_provider_id = pid
+                self.active_symbol = info.default_symbol
+                return
+
