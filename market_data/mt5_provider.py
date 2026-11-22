@@ -79,3 +79,65 @@ class MT5Provider(MarketDataProvider):
                     unavailable_reason=f"MT5 bridge unreachable: {exc}",
                 )
 
+        mt5 = self._try_import_native()
+        if mt5 is None:
+            sys_name = platform.system()
+            reason = (
+                f"MetaTrader5 Python package is not installed (native MT5 wheels are Windows-only; detected {sys_name}). "
+                "Set MT5_BRIDGE_URL to connect to a Windows/Wine MT5 bridge."
+            )
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="broker",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol=self.settings.xauusd_symbol,
+                supported_symbols=candidates,
+                limitations="Official MetaTrader5 package requires Windows; macOS/Linux requires MT5_BRIDGE_URL.",
+                unavailable_reason=reason,
+            )
+
+        init_kwargs = {}
+        if self.settings.mt5_path:
+            init_kwargs["path"] = self.settings.mt5_path
+        if self.settings.mt5_login and self.settings.mt5_password and self.settings.mt5_server:
+            init_kwargs.update(
+                login=self.settings.mt5_login,
+                password=self.settings.mt5_password,
+                server=self.settings.mt5_server,
+            )
+
+        if not mt5.initialize(**init_kwargs):
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="broker",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol=self.settings.xauusd_symbol,
+                supported_symbols=candidates,
+                limitations="Requires active MetaTrader 5 terminal.",
+                unavailable_reason=f"MT5 initialize failed: {mt5.last_error()}",
+            )
+
+        matched = self._find_native_symbol(mt5, [self.settings.xauusd_symbol] + candidates)
+        if not matched:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="broker",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol=self.settings.xauusd_symbol,
+                supported_symbols=candidates,
+                limitations="Broker symbol must exist in Market Watch.",
+                unavailable_reason=f"None of {candidates} found in MT5 Market Watch.",
+            )
+
