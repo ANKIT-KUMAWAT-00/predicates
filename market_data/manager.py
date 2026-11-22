@@ -177,3 +177,46 @@ class MarketDataManager:
         sym = symbol or (self.active_symbol if pid == self.active_provider_id else provider.default_symbol)
         key = (pid, sym, timeframe)
 
+        if not force_refresh and key in self._historical_loaded and key in self._candles:
+            cached = self._candles[key][-limit:]
+            return cached, self._quality[key]
+
+        raw = await provider.fetch_historical_candles(sym, timeframe, limit=limit)
+        # Merge locally stored candles + any live-buffered forming candles
+        stored = await self.storage.load_candles(pid, sym, timeframe, limit=limit)
+        live_buf = self._candles.get(key, [])
+        combined = stored + raw + live_buf
+        cleaned, report = sanitize_and_deduplicate(combined, timeframe)
+
+        if cleaned:
+            await self.storage.upsert_candles(cleaned[-limit:])
+
+        async with self._lock:
+            self._candles[key] = cleaned
+            self._quality[key] = report
+            self._historical_loaded.add(key)
+        return cleaned[-limit:], report
+
+    def subscribe(self) -> asyncio.Queue[Dict[str, Any]]:
+        q: asyncio.Queue[Dict[str, Any]] = asyncio.Queue(maxsize=100)
+        self._subscribers.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue[Dict[str, Any]]) -> None:
+        self._subscribers.discard(q)
+
+    async def _broadcast(self, message: Dict[str, Any]) -> None:
+        dead: List[asyncio.Queue[Dict[str, Any]]] = []
+        for q in list(self._subscribers):
+            if q.full():
+                try:
+                    q.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                q.put_nowait(message)
+            except Exception:
+                dead.append(q)
+        for q in dead:
+            self._subscribers.discard(q)
+
