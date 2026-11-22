@@ -42,3 +42,40 @@ class MT5Provider(MarketDataProvider):
         except ImportError:
             return None
 
+    async def check_availability(self) -> ProviderInfo:
+        candidates = self.settings.symbol_candidates
+        if self.settings.mt5_bridge_url:
+            try:
+                async with httpx.AsyncClient(timeout=4.0) as client:
+                    resp = await client.get(f"{self.settings.mt5_bridge_url.rstrip('/')}/health")
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        sym = data.get("symbol") or self.settings.xauusd_symbol
+                        self._resolved_symbol = sym
+                        return ProviderInfo(
+                            id=self.provider_id,
+                            name=self.provider_name,
+                            category="broker",
+                            is_available=True,
+                            is_spot_xauusd=True,
+                            supports_historical=True,
+                            supports_live_ticks=True,
+                            default_symbol=sym,
+                            supported_symbols=candidates,
+                            limitations="Connected via MT5_BRIDGE_URL.",
+                        )
+            except Exception as exc:
+                return ProviderInfo(
+                    id=self.provider_id,
+                    name=self.provider_name,
+                    category="broker",
+                    is_available=False,
+                    is_spot_xauusd=True,
+                    supports_historical=True,
+                    supports_live_ticks=True,
+                    default_symbol=self.settings.xauusd_symbol,
+                    supported_symbols=candidates,
+                    limitations="Requires Windows MT5 terminal or MT5_BRIDGE_URL HTTP gateway.",
+                    unavailable_reason=f"MT5 bridge unreachable: {exc}",
+                )
+
