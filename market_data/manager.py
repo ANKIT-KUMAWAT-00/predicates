@@ -131,3 +131,49 @@ class MarketDataManager:
                 self.active_symbol = info.default_symbol
                 return
 
+        # Prefer Swissquote true Spot XAU/USD once >= 120 persisted 1m Spot candles exist
+        sq_info = self.provider_infos.get("swissquote")
+        if sq_info and sq_info.is_available:
+            stored_sq_1m = await self.storage.load_candles("swissquote", sq_info.default_symbol, Timeframe.M1, limit=120)
+            if len(stored_sq_1m) >= 120:
+                self.active_provider_id = "swissquote"
+                self.active_symbol = sq_info.default_symbol
+                return
+
+        # For rich immediate historical candlestick chart out-of-the-box without MT5/keys,
+        # prefer 24/7 Kraken PAXG/USD (or Binance PAXGUSDT or Yahoo GC=F), while keeping Swissquote Spot XAU/USD live reference!
+        for pid in ("kraken_paxg", "binance_paxg", "yahoo_gcf", "swissquote"):
+            info = self.provider_infos.get(pid)
+            if info and info.is_available:
+                self.active_provider_id = pid
+                self.active_symbol = info.default_symbol
+                return
+
+    async def switch_provider(self, provider_id: str, symbol: Optional[str] = None) -> ProviderRuntimeStatus:
+        if provider_id not in self.providers:
+            raise ValueError(f"Unknown provider: {provider_id}")
+        info = await self.providers[provider_id].check_availability()
+        self.provider_infos[provider_id] = info
+        if not info.is_available:
+            raise RuntimeError(info.unavailable_reason or f"Provider {provider_id} is unavailable.")
+
+        async with self._lock:
+            self.active_provider_id = provider_id
+            self.active_symbol = symbol.strip() if symbol and symbol.strip() else info.default_symbol
+            self.last_quote = None
+            self.last_error = None
+        return self.get_status()
+
+    async def get_candles(
+        self,
+        timeframe: Timeframe,
+        limit: int = 500,
+        provider_id: Optional[str] = None,
+        symbol: Optional[str] = None,
+        force_refresh: bool = False,
+    ) -> Tuple[List[Candle], DataQualityReport]:
+        pid = provider_id or self.active_provider_id
+        provider = self.providers[pid]
+        sym = symbol or (self.active_symbol if pid == self.active_provider_id else provider.default_symbol)
+        key = (pid, sym, timeframe)
+
