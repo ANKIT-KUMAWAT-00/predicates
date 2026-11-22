@@ -170,3 +170,50 @@ class MT5Provider(MarketDataProvider):
                 return s.name
         return None
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        sym = self.resolve_symbol(symbol)
+        if self.settings.mt5_bridge_url:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(
+                    f"{self.settings.mt5_bridge_url.rstrip('/')}/candles",
+                    params={"symbol": sym, "timeframe": timeframe.value, "limit": limit},
+                )
+                resp.raise_for_status()
+                items = resp.json()
+                return [
+                    Candle(
+                        time=int(row["time"]),
+                        open=float(row["open"]),
+                        high=float(row["high"]),
+                        low=float(row["low"]),
+                        close=float(row["close"]),
+                        volume=float(row.get("tick_volume", row.get("volume", 0))),
+                        tick_count=int(row.get("tick_volume", 1)),
+                        is_closed=True,
+                        provider=self.provider_id,
+                        symbol=sym,
+                        timeframe=timeframe,
+                    )
+                    for row in items
+                ]
+
+        mt5 = self._try_import_native()
+        if mt5 is None:
+            raise RuntimeError("MetaTrader5 is unavailable on this platform.")
+
+        tf_map = {
+            Timeframe.M1: mt5.TIMEFRAME_M1,
+            Timeframe.M5: mt5.TIMEFRAME_M5,
+            Timeframe.M15: mt5.TIMEFRAME_M15,
+            Timeframe.M30: mt5.TIMEFRAME_M30,
+            Timeframe.H1: mt5.TIMEFRAME_H1,
+        }
+        rates = mt5.copy_rates_from_pos(sym, tf_map[timeframe], 0, limit)
+        if rates is None:
+            raise RuntimeError(f"MT5 copy_rates_from_pos failed: {mt5.last_error()}")
+
