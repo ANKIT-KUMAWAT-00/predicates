@@ -34,3 +34,47 @@ class TwelveDataProvider(MarketDataProvider):
             return "XAU/USD"
         return s
 
+    async def check_availability(self) -> ProviderInfo:
+        if not self.settings.twelvedata_api_key:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU/USD",
+                supported_symbols=["XAU/USD"],
+                limitations="Free tier limited to 8 calls/min & 800 calls/day; requires TWELVEDATA_API_KEY.",
+                unavailable_reason="TWELVEDATA_API_KEY not configured.",
+            )
+        try:
+            q = await self.fetch_latest_quote("XAU/USD")
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=q is not None,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU/USD",
+                supported_symbols=["XAU/USD"],
+                limitations="Twelve Data free tier (8 req/min).",
+            )
+        except Exception as exc:
+            return ProviderInfo(
+                id=self.provider_id,
+                name=self.provider_name,
+                category="api_key",
+                is_available=False,
+                is_spot_xauusd=True,
+                supports_historical=True,
+                supports_live_ticks=True,
+                default_symbol="XAU/USD",
+                supported_symbols=["XAU/USD"],
+                limitations="Requires TWELVEDATA_API_KEY.",
+                unavailable_reason=str(exc),
+            )
+
