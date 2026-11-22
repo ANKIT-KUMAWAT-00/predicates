@@ -78,3 +78,36 @@ class TwelveDataProvider(MarketDataProvider):
                 unavailable_reason=str(exc),
             )
 
+    async def fetch_historical_candles(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 500,
+    ) -> List[Candle]:
+        if not self.settings.twelvedata_api_key:
+            raise RuntimeError("TWELVEDATA_API_KEY not configured.")
+        sym = self._normalize_symbol(symbol)
+        interval_map = {
+            Timeframe.M1: "1min",
+            Timeframe.M5: "5min",
+            Timeframe.M15: "15min",
+            Timeframe.M30: "30min",
+            Timeframe.H1: "1h",
+        }
+        resp = await self._client.get(
+            f"{self.BASE_URL}/time_series",
+            params={
+                "symbol": sym,
+                "interval": interval_map[timeframe],
+                "outputsize": min(limit, 5000),
+                "timezone": "UTC",
+                "apikey": self.settings.twelvedata_api_key,
+            },
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        values = data.get("values") or []
+        candles: List[Candle] = []
+        for row in reversed(values):
+            dt = datetime.strptime(row["datetime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            candles.append(
