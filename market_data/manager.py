@@ -220,3 +220,48 @@ class MarketDataManager:
         for q in dead:
             self._subscribers.discard(q)
 
+    def get_connection_state(self) -> Tuple[ConnectionState, Optional[float]]:
+        if self.last_update_ms is None:
+            return ConnectionState.DISCONNECTED, None
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        age_sec = max(0.0, (now_ms - self.last_update_ms) / 1000.0)
+        if age_sec <= self.settings.stale_tick_threshold_sec:
+            return ConnectionState.LIVE, round(age_sec, 2)
+        if age_sec <= self.settings.disconnected_threshold_sec:
+            return ConnectionState.DELAYED, round(age_sec, 2)
+        return ConnectionState.DISCONNECTED, round(age_sec, 2)
+
+    def get_status(self) -> ProviderRuntimeStatus:
+        state, age = self.get_connection_state()
+        info = self.provider_infos.get(self.active_provider_id)
+        last_iso = (
+            datetime.fromtimestamp(self.last_update_ms / 1000.0, tz=timezone.utc).isoformat()
+            if self.last_update_ms
+            else None
+        )
+        return ProviderRuntimeStatus(
+            active_provider=self.active_provider_id,
+            active_provider_name=info.name if info else self.active_provider_id,
+            symbol=self.active_symbol,
+            connection_state=state,
+            last_update_ms=self.last_update_ms,
+            last_update_iso=last_iso,
+            age_seconds=age,
+            error_message=self.last_error,
+            limitations=info.limitations if info else "",
+            is_spot_xauusd=info.is_spot_xauusd if info else False,
+            available_providers=list(self.provider_infos.values()),
+            spot_reference_quote=self.spot_reference_quote,
+        )
+
+    async def _live_loop(self) -> None:
+        backoff_sec = self.settings.tick_poll_interval_ms / 1000.0
+        max_backoff = 15.0
+        persist_counter = 0
+
+        while not self._stop_event.is_set():
+            try:
+                pid = self.active_provider_id
+                sym = self.active_symbol
+                provider = self.providers[pid]
+
