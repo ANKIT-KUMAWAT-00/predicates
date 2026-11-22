@@ -217,3 +217,55 @@ class MT5Provider(MarketDataProvider):
         if rates is None:
             raise RuntimeError(f"MT5 copy_rates_from_pos failed: {mt5.last_error()}")
 
+        candles: List[Candle] = []
+        for i, r in enumerate(rates):
+            candles.append(
+                Candle(
+                    time=int(r["time"]),
+                    open=float(r["open"]),
+                    high=float(r["high"]),
+                    low=float(r["low"]),
+                    close=float(r["close"]),
+                    volume=float(r["tick_volume"]),
+                    tick_count=int(r["tick_volume"]),
+                    is_closed=i < len(rates) - 1,
+                    provider=self.provider_id,
+                    symbol=sym,
+                    timeframe=timeframe,
+                )
+            )
+        return candles
+
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        sym = self.resolve_symbol(symbol)
+        if self.settings.mt5_bridge_url:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(
+                    f"{self.settings.mt5_bridge_url.rstrip('/')}/tick",
+                    params={"symbol": sym},
+                )
+                resp.raise_for_status()
+                d = resp.json()
+                return QuoteTick.from_bid_ask(
+                    provider=self.provider_id,
+                    symbol=sym,
+                    bid=float(d["bid"]),
+                    ask=float(d["ask"]),
+                    timestamp_ms=int(d.get("time_msc") or datetime.now(timezone.utc).timestamp() * 1000),
+                    volume=float(d.get("volume", 1.0)),
+                )
+
+        mt5 = self._try_import_native()
+        if mt5 is None:
+            return None
+        tick = mt5.symbol_info_tick(sym)
+        if tick is None:
+            return None
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=float(tick.bid),
+            ask=float(tick.ask),
+            timestamp_ms=int(tick.time_msc),
+            volume=float(getattr(tick, "volume", 1.0) or 1.0),
+        )
