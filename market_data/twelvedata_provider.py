@@ -111,3 +111,41 @@ class TwelveDataProvider(MarketDataProvider):
         for row in reversed(values):
             dt = datetime.strptime(row["datetime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
             candles.append(
+                Candle(
+                    time=int(dt.timestamp()),
+                    open=float(row["open"]),
+                    high=float(row["high"]),
+                    low=float(row["low"]),
+                    close=float(row["close"]),
+                    volume=float(row.get("volume") or 0),
+                    tick_count=1,
+                    is_closed=True,
+                    provider=self.provider_id,
+                    symbol=sym,
+                    timeframe=timeframe,
+                )
+            )
+        return candles
+
+    async def fetch_latest_quote(self, symbol: str) -> Optional[QuoteTick]:
+        if not self.settings.twelvedata_api_key:
+            return None
+        sym = self._normalize_symbol(symbol)
+        resp = await self._client.get(
+            f"{self.BASE_URL}/price",
+            params={"symbol": sym, "apikey": self.settings.twelvedata_api_key},
+        )
+        resp.raise_for_status()
+        price = float(resp.json().get("price") or 0)
+        if price <= 0:
+            return None
+        return QuoteTick.from_bid_ask(
+            provider=self.provider_id,
+            symbol=sym,
+            bid=price,
+            ask=price,
+            note="Twelve Data XAU/USD",
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
