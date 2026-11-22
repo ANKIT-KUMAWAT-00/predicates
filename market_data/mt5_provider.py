@@ -141,3 +141,32 @@ class MT5Provider(MarketDataProvider):
                 unavailable_reason=f"None of {candidates} found in MT5 Market Watch.",
             )
 
+        self._resolved_symbol = matched
+        return ProviderInfo(
+            id=self.provider_id,
+            name=self.provider_name,
+            category="broker",
+            is_available=True,
+            is_spot_xauusd=True,
+            supports_historical=True,
+            supports_live_ticks=True,
+            default_symbol=matched,
+            supported_symbols=candidates,
+            limitations="Connected to local MetaTrader 5 terminal.",
+        )
+
+    @staticmethod
+    def _find_native_symbol(mt5, candidates: List[str]) -> Optional[str]:
+        for sym in candidates:
+            info = mt5.symbol_info(sym)
+            if info is not None:
+                mt5.symbol_select(sym, True)
+                return sym
+        all_syms = mt5.symbols_get() or []
+        for s in all_syms:
+            upper = s.name.upper()
+            if "XAUUSD" in upper or upper == "GOLD" or upper.startswith("GOLD."):
+                mt5.symbol_select(s.name, True)
+                return s.name
+        return None
+
