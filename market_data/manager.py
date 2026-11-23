@@ -318,3 +318,39 @@ class MarketDataManager:
                 backoff_sec = min(max_backoff, max(1.5, backoff_sec * 1.5))
                 await asyncio.sleep(backoff_sec)
 
+    async def _ingest_tick_to_buffers(
+        self,
+        provider_id: str,
+        symbol: str,
+        tick: QuoteTick,
+        persist: bool = False,
+    ) -> Dict[Timeframe, Candle]:
+        updated: Dict[Timeframe, Candle] = {}
+        to_persist: List[Candle] = []
+
+        async with self._lock:
+            for tf in Timeframe:
+                key = (provider_id, symbol, tf)
+                buf = self._candles.get(key)
+                if buf is None:
+                    buf = await self.storage.load_candles(provider_id, symbol, tf, limit=500)
+                buf, bar = apply_tick_to_candles(buf, tick, tf)
+                if len(buf) > 2500:
+                    buf = buf[-2500:]
+                self._candles[key] = buf
+                if key not in self._quality:
+                    self._quality[key] = DataQualityReport(
+                        total_candles=len(buf),
+                        duplicates_removed=0,
+                        invalid_candles_dropped=0,
+                        missing_intervals=0,
+                        first_timestamp=buf[0].time if buf else None,
+                        last_timestamp=buf[-1].time if buf else None,
+                    )
+                updated[tf] = bar
+                if persist:
+                    to_persist.extend(buf[-2:])
+
+        if to_persist:
+            await self.storage.upsert_candles(to_persist)
+        return updated
