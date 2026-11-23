@@ -103,3 +103,28 @@ def resample_candles(
         bucket_ts = target_tf.align_timestamp(c.time)
         buckets.setdefault(bucket_ts, []).append(c)
 
+    result: List[Candle] = []
+    step = target_tf.seconds
+    for bucket_ts in sorted(buckets.keys()):
+        group = sorted(buckets[bucket_ts], key=lambda x: x.time)
+        is_closed = all(g.is_closed for g in group) and (
+            group[-1].time + group[-1].timeframe.seconds >= bucket_ts + step
+        )
+        result.append(
+            Candle(
+                time=bucket_ts,
+                open=group[0].open,
+                high=max(g.high for g in group),
+                low=min(g.low for g in group),
+                close=group[-1].close,
+                volume=round(sum(g.volume for g in group), 4),
+                tick_count=sum(g.tick_count for g in group),
+                is_closed=is_closed,
+                provider=provider,
+                symbol=symbol,
+                timeframe=target_tf,
+            )
+        )
+    return result
+
+
