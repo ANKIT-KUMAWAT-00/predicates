@@ -167,3 +167,46 @@ class MarketStorage:
                     CandleRow.symbol == symbol,
                     CandleRow.timeframe == timeframe.value,
                 )
+                .order_by(CandleRow.time.desc())
+                .limit(limit)
+            )
+            res = await session.execute(stmt)
+            rows = list(reversed(res.scalars().all()))
+            return [
+                Candle(
+                    time=r.time,
+                    open=r.open,
+                    high=r.high,
+                    low=r.low,
+                    close=r.close,
+                    volume=r.volume,
+                    tick_count=r.tick_count,
+                    is_closed=r.is_closed,
+                    provider=r.provider,
+                    symbol=r.symbol,
+                    timeframe=Timeframe(r.timeframe),
+                )
+                for r in rows
+            ]
+
+    async def cache_set(self, key: str, payload: dict, ttl_sec: int = 60) -> None:
+        raw = json.dumps(payload)
+        if self._redis is not None:
+            try:
+                await self._redis.set(key, raw, ex=ttl_sec)
+                return
+            except Exception:
+                pass
+        self._mem_cache[key] = raw
+
+    async def cache_get(self, key: str) -> Optional[dict]:
+        if self._redis is not None:
+            try:
+                val = await self._redis.get(key)
+                if val:
+                    return json.loads(val)
+            except Exception:
+                pass
+        raw = self._mem_cache.get(key)
+        return json.loads(raw) if raw else None
+
