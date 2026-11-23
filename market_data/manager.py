@@ -265,3 +265,56 @@ class MarketDataManager:
                 sym = self.active_symbol
                 provider = self.providers[pid]
 
+                # Fetch active provider live quote AND always keep Swissquote Spot XAU/USD reference fresh
+                if pid == "swissquote":
+                    tick = await provider.fetch_latest_quote(sym)
+                    sq_tick = tick
+                else:
+                    tick, sq_res = await asyncio.gather(
+                        provider.fetch_latest_quote(sym),
+                        self.swissquote.fetch_latest_quote("XAU/USD"),
+                        return_exceptions=True,
+                    )
+                    sq_tick = None if isinstance(sq_res, Exception) else sq_res
+
+                if isinstance(sq_tick, QuoteTick):
+                    self.spot_reference_quote = sq_tick
+                    # Always record Swissquote Spot XAU/USD ticks into 1m-1h candles in the background!
+                    await self._ingest_tick_to_buffers("swissquote", "XAU/USD", sq_tick, persist=(persist_counter % 5 == 0))
+
+                if tick is not None:
+                    self.last_quote = tick
+                    self.last_update_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+                    self.last_error = None
+                    backoff_sec = self.settings.tick_poll_interval_ms / 1000.0
+
+                    updated_bars = await self._ingest_tick_to_buffers(
+                        pid, sym, tick, persist=(persist_counter % 5 == 0)
+                    )
+                    await self._broadcast(
+                        {
+                            "type": "market_update",
+                            "quote": tick.model_dump(),
+                            "spot_reference": self.spot_reference_quote.model_dump()
+                            if self.spot_reference_quote
+                            else None,
+                            "candles": {tf.value: c.model_dump() for tf, c in updated_bars.items()},
+                            "status": self.get_status().model_dump(),
+                        }
+                    )
+                persist_counter += 1
+                await asyncio.sleep(backoff_sec)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.last_error = str(exc)
+                logger.warning("Live market poll error (%s): %s", self.active_provider_id, exc)
+                await self._broadcast(
+                    {
+                        "type": "status_update",
+                        "status": self.get_status().model_dump(),
+                    }
+                )
+                backoff_sec = min(max_backoff, max(1.5, backoff_sec * 1.5))
+                await asyncio.sleep(backoff_sec)
+
