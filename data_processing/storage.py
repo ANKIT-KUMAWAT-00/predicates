@@ -210,3 +210,47 @@ class MarketStorage:
         raw = self._mem_cache.get(key)
         return json.loads(raw) if raw else None
 
+    async def record_signal_prediction(
+        self,
+        provider: str,
+        symbol: str,
+        timeframe: str,
+        side: str,
+        entry_time: int,
+        entry_price: float,
+        sl: float,
+        tp: float,
+        atr: float,
+        features: List[float],
+    ) -> None:
+        if not self.session_factory:
+            return
+        async with self.session_factory() as session:
+            existing = await session.execute(
+                select(SignalOutcomeRow).where(
+                    SignalOutcomeRow.provider == provider,
+                    SignalOutcomeRow.symbol == symbol,
+                    SignalOutcomeRow.timeframe == timeframe,
+                    SignalOutcomeRow.entry_time == entry_time,
+                    SignalOutcomeRow.side == side,
+                )
+            )
+            if existing.scalar_one_or_none() is not None:
+                return
+            session.add(
+                SignalOutcomeRow(
+                    provider=provider,
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    side=side,
+                    entry_time=entry_time,
+                    entry_price=entry_price,
+                    sl=sl,
+                    tp=tp,
+                    atr=atr,
+                    features_json=json.dumps([round(float(x), 4) for x in features]),
+                    status="PENDING",
+                )
+            )
+            await session.commit()
+
