@@ -37,3 +37,52 @@ def sanitize_and_deduplicate(
             invalid_dropped += 1
             continue
 
+        aligned_ts = timeframe.align_timestamp(int(c.time))
+        normalized = c.model_copy(
+            update={
+                "time": aligned_ts,
+                "high": max(c.open, c.high, c.low, c.close),
+                "low": min(c.open, c.high, c.low, c.close),
+                "timeframe": timeframe,
+            }
+        )
+        if aligned_ts in deduped:
+            duplicates_removed += 1
+            existing = deduped[aligned_ts]
+            # Prefer closed candle or higher tick_count / volume
+            if (not existing.is_closed and normalized.is_closed) or (
+                normalized.tick_count >= existing.tick_count
+            ):
+                deduped[aligned_ts] = normalized
+        else:
+            deduped[aligned_ts] = normalized
+
+    sorted_candles = [deduped[t] for t in sorted(deduped.keys())]
+    missing_ts: List[int] = []
+    step = timeframe.seconds
+
+    for i in range(1, len(sorted_candles)):
+        prev_t = sorted_candles[i - 1].time
+        curr_t = sorted_candles[i].time
+        diff = curr_t - prev_t
+        if diff > step:
+            gap_bars = (diff // step) - 1
+            # Flag up to 200 gap timestamps so weekend closures don't bloat payload
+            if gap_bars <= 20:
+                for k in range(1, gap_bars + 1):
+                    missing_ts.append(prev_t + k * step)
+            else:
+                missing_ts.append(prev_t + step)
+
+    report = DataQualityReport(
+        total_candles=len(sorted_candles),
+        duplicates_removed=duplicates_removed,
+        invalid_candles_dropped=invalid_dropped,
+        missing_intervals=len(missing_ts),
+        missing_timestamps=missing_ts[:100],
+        first_timestamp=sorted_candles[0].time if sorted_candles else None,
+        last_timestamp=sorted_candles[-1].time if sorted_candles else None,
+    )
+    return sorted_candles, report
+
+
