@@ -86,3 +86,20 @@ def sanitize_and_deduplicate(
     return sorted_candles, report
 
 
+def resample_candles(
+    base_candles: List[Candle],
+    target_tf: Timeframe,
+    provider: str,
+    symbol: str,
+) -> List[Candle]:
+    """Aggregate lower-timeframe candles (e.g. 1m) into a higher timeframe."""
+    if not base_candles:
+        return []
+    if target_tf == Timeframe.M1:
+        return [c.model_copy(update={"timeframe": Timeframe.M1}) for c in base_candles]
+
+    buckets: Dict[int, List[Candle]] = {}
+    for c in base_candles:
+        bucket_ts = target_tf.align_timestamp(c.time)
+        buckets.setdefault(bucket_ts, []).append(c)
+
