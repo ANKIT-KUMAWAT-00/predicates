@@ -128,3 +128,55 @@ def resample_candles(
     return result
 
 
+def apply_tick_to_candles(
+    candles: List[Candle],
+    tick: QuoteTick,
+    timeframe: Timeframe,
+) -> Tuple[List[Candle], Candle]:
+    """Update the active forming candle or open a new timeframe bar from a live QuoteTick."""
+    tick_sec = int(tick.timestamp_ms // 1000)
+    bar_ts = timeframe.align_timestamp(tick_sec)
+    price = tick.mid
+
+    if candles and candles[-1].time == bar_ts:
+        curr = candles[-1]
+        updated = curr.model_copy(
+            update={
+                "high": round(max(curr.high, price), 4),
+                "low": round(min(curr.low, price), 4),
+                "close": round(price, 4),
+                "volume": round(curr.volume + max(tick.volume, 1.0), 4),
+                "tick_count": curr.tick_count + 1,
+                "is_closed": False,
+            }
+        )
+        candles[-1] = updated
+        return candles, updated
+
+    if candles and candles[-1].time < bar_ts:
+        candles[-1] = candles[-1].model_copy(update={"is_closed": True})
+
+    new_bar = Candle(
+        time=bar_ts,
+        open=round(price, 4),
+        high=round(price, 4),
+        low=round(price, 4),
+        close=round(price, 4),
+        volume=round(max(tick.volume, 1.0), 4),
+        tick_count=1,
+        is_closed=False,
+        provider=tick.provider,
+        symbol=tick.symbol,
+        timeframe=timeframe,
+    )
+    candles.append(new_bar)
+    return candles, new_bar
+
+
+def candles_to_dataframe(candles: List[Candle]) -> pd.DataFrame:
+    """Convert canonical Candle list into a UTC-indexed pandas DataFrame."""
+    if not candles:
+        return pd.DataFrame(columns=["time", "open", "high", "low", "close", "volume", "tick_count", "is_closed"])
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    df = df.sort_values("time").drop_duplicates(subset=["time"], keep="last").reset_index(drop=True)
+    return df
