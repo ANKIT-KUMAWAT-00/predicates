@@ -134,3 +134,36 @@ class MarketStorage:
             else:
                 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+                stmt = pg_insert(CandleRow).values(rows)
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=["provider", "symbol", "timeframe", "time"],
+                    set_={
+                        "open": stmt.excluded.open,
+                        "high": stmt.excluded.high,
+                        "low": stmt.excluded.low,
+                        "close": stmt.excluded.close,
+                        "volume": stmt.excluded.volume,
+                        "tick_count": stmt.excluded.tick_count,
+                        "is_closed": stmt.excluded.is_closed,
+                    },
+                )
+                await session.execute(stmt)
+            await session.commit()
+
+    async def load_candles(
+        self,
+        provider: str,
+        symbol: str,
+        timeframe: Timeframe,
+        limit: int = 1000,
+    ) -> List[Candle]:
+        if not self.session_factory:
+            return []
+        async with self.session_factory() as session:
+            stmt = (
+                select(CandleRow)
+                .where(
+                    CandleRow.provider == provider,
+                    CandleRow.symbol == symbol,
+                    CandleRow.timeframe == timeframe.value,
+                )
