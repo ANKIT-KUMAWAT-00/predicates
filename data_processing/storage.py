@@ -84,3 +84,53 @@ class MarketStorage:
             try:
                 import redis.asyncio as aioredis
 
+                client = aioredis.from_url(self.redis_url, decode_responses=True)
+                await client.ping()
+                self._redis = client
+            except Exception:
+                self._redis = None
+
+    async def close(self) -> None:
+        if self._redis is not None:
+            await self._redis.aclose()
+        if self.engine is not None:
+            await self.engine.dispose()
+
+    async def upsert_candles(self, candles: List[Candle]) -> None:
+        if not candles or not self.session_factory:
+            return
+        rows = [
+            {
+                "provider": c.provider,
+                "symbol": c.symbol,
+                "timeframe": c.timeframe.value,
+                "time": c.time,
+                "open": c.open,
+                "high": c.high,
+                "low": c.low,
+                "close": c.close,
+                "volume": c.volume,
+                "tick_count": c.tick_count,
+                "is_closed": c.is_closed,
+            }
+            for c in candles
+        ]
+        async with self.session_factory() as session:
+            if self.database_url.startswith("sqlite"):
+                stmt = sqlite_insert(CandleRow).values(rows)
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=["provider", "symbol", "timeframe", "time"],
+                    set_={
+                        "open": stmt.excluded.open,
+                        "high": stmt.excluded.high,
+                        "low": stmt.excluded.low,
+                        "close": stmt.excluded.close,
+                        "volume": stmt.excluded.volume,
+                        "tick_count": stmt.excluded.tick_count,
+                        "is_closed": stmt.excluded.is_closed,
+                    },
+                )
+                await session.execute(stmt)
+            else:
+                from sqlalchemy.dialects.postgresql import insert as pg_insert
+
