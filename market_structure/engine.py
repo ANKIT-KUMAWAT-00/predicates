@@ -232,3 +232,40 @@ def detect_supply_demand_zones(ind_df: pd.DataFrame, max_zones: int = 8) -> List
     return zones[:max_zones]
 
 
+def detect_liquidity_sweeps(
+    df: pd.DataFrame,
+    swings: List[SwingPoint],
+    lookback_bars: int = 40,
+) -> List[LiquiditySweepEvent]:
+    if df.empty or not swings:
+        return []
+
+    sweeps: List[LiquiditySweepEvent] = []
+    start_idx = max(0, len(df) - lookback_bars)
+    swing_highs = [s for s in swings if s.kind == "high"]
+    swing_lows = [s for s in swings if s.kind == "low"]
+
+    for i in range(start_idx, len(df)):
+        row = df.iloc[i]
+        t = int(row["time"])
+        h = float(row["high"])
+        l = float(row["low"])
+        c = float(row["close"])
+
+        # Buy-side liquidity sweep above a prior swing high (wick above, close back below)
+        prior_hs = [s for s in swing_highs if s.index < i - 1]
+        for sh in prior_hs[-4:]:
+            if h > sh.price and c < sh.price:
+                sweeps.append(
+                    LiquiditySweepEvent(
+                        time=t,
+                        side="buy_side",
+                        swept_level=sh.price,
+                        wick_extreme=round(h, 4),
+                        close_price=round(c, 4),
+                        candle_index=i,
+                        note=f"Wick swept swing high {sh.price:.2f} and closed back inside at {c:.2f}",
+                    )
+                )
+                break
+
