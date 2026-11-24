@@ -86,3 +86,29 @@ def compute_indicators_df(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def build_chart_overlays(candles: List[Candle]) -> Dict[str, Any]:
+    """Return time-aligned indicator series formatted for TradingView Lightweight Charts."""
+    if not candles:
+        return {
+            "ema20": [],
+            "ema50": [],
+            "ema200": [],
+            "vwap": [],
+            "bb_upper": [],
+            "bb_lower": [],
+            "rsi14": [],
+            "atr14": [],
+            "latest": {},
+        }
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+
+    def series_points(col: str) -> List[Dict[str, Any]]:
+        pts: List[Dict[str, Any]] = []
+        for t, v in zip(ind["time"], ind[col]):
+            fv = _safe_float(v)
+            if fv is not None:
+                pts.append({"time": int(t), "value": fv})
+        return pts
+
