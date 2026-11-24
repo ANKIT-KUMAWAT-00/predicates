@@ -75,3 +75,58 @@ def _session_name(hour_utc: int) -> str:
     return "late_ny"
 
 
+def detect_swings(
+    df: pd.DataFrame,
+    left_bars: int = 3,
+    right_bars: int = 3,
+) -> List[SwingPoint]:
+    """Detect non-repainting fractal swing highs and swing lows, labeled HH/LH/HL/LL."""
+    n = len(df)
+    if n < left_bars + right_bars + 1:
+        return []
+
+    highs = df["high"].to_numpy(dtype=float)
+    lows = df["low"].to_numpy(dtype=float)
+    times = df["time"].to_numpy(dtype=int)
+
+    raw_swings: List[tuple[int, int, float, Literal["high", "low"]]] = []
+    for i in range(left_bars, n - right_bars):
+        win_h = highs[i - left_bars : i + right_bars + 1]
+        win_l = lows[i - left_bars : i + right_bars + 1]
+        if highs[i] == np.max(win_h) and np.sum(win_h == highs[i]) >= 1:
+            # Ensure strict local peak on left to avoid flat plateau duplicates
+            if highs[i] > np.max(highs[i - left_bars : i]):
+                raw_swings.append((i, int(times[i]), float(highs[i]), "high"))
+        if lows[i] == np.min(win_l) and np.sum(win_l == lows[i]) >= 1:
+            if lows[i] < np.min(lows[i - left_bars : i]):
+                raw_swings.append((i, int(times[i]), float(lows[i]), "low"))
+
+    raw_swings.sort(key=lambda x: x[0])
+
+    labeled: List[SwingPoint] = []
+    prev_high: Optional[float] = None
+    prev_low: Optional[float] = None
+
+    for idx, t, price, kind in raw_swings:
+        if kind == "high":
+            if prev_high is None:
+                lbl: Literal["HH", "LH", "HL", "LL", "SH", "SL"] = "SH"
+            elif price > prev_high:
+                lbl = "HH"
+            else:
+                lbl = "LH"
+            prev_high = price
+        else:
+            if prev_low is None:
+                lbl = "SL"
+            elif price > prev_low:
+                lbl = "HL"
+            else:
+                lbl = "LL"
+            prev_low = price
+
+        labeled.append(SwingPoint(index=idx, time=t, price=round(price, 4), kind=kind, label=lbl))
+
+    return labeled
+
+
