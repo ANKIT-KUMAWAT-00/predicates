@@ -254,3 +254,43 @@ class MarketStorage:
             )
             await session.commit()
 
+    async def load_signals(
+        self,
+        provider: str,
+        symbol: str,
+        timeframe: str,
+        status: Optional[str] = None,
+        limit: int = 200,
+    ) -> List[SignalOutcomeRow]:
+        if not self.session_factory:
+            return []
+        async with self.session_factory() as session:
+            stmt = select(SignalOutcomeRow).where(
+                SignalOutcomeRow.provider == provider,
+                SignalOutcomeRow.symbol == symbol,
+                SignalOutcomeRow.timeframe == timeframe,
+            )
+            if status:
+                stmt = stmt.where(SignalOutcomeRow.status == status)
+            stmt = stmt.order_by(SignalOutcomeRow.entry_time.desc()).limit(limit)
+            res = await session.execute(stmt)
+            return list(reversed(res.scalars().all()))
+
+    async def resolve_signal(
+        self,
+        signal_id: int,
+        status: str,
+        mfe_atr: float,
+        mae_atr: float,
+        resolved_time: int,
+    ) -> None:
+        if not self.session_factory:
+            return
+        async with self.session_factory() as session:
+            row = await session.get(SignalOutcomeRow, signal_id)
+            if row is not None:
+                row.status = status
+                row.mfe_atr = round(float(mfe_atr), 3)
+                row.mae_atr = round(float(mae_atr), 3)
+                row.resolved_time = resolved_time
+                await session.commit()
