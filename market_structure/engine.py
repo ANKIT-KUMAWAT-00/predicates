@@ -130,3 +130,49 @@ def detect_swings(
     return labeled
 
 
+def compute_session_levels(df: pd.DataFrame) -> SessionLevels:
+    if df.empty:
+        return SessionLevels()
+
+    dts = [datetime.fromtimestamp(int(t), tz=timezone.utc) for t in df["time"]]
+    dates = [dt.date() for dt in dts]
+    sessions = [(_session_name(dt.hour), dt.date()) for dt in dts]
+
+    tmp = df.copy()
+    tmp["date"] = dates
+    tmp["session"] = [s[0] for s in sessions]
+
+    unique_days = sorted(tmp["date"].unique())
+    levels = SessionLevels()
+
+    if unique_days:
+        curr_day = unique_days[-1]
+        curr_df = tmp[tmp["date"] == curr_day]
+        levels.current_day_high = round(float(curr_df["high"].max()), 4)
+        levels.current_day_low = round(float(curr_df["low"].min()), 4)
+    if len(unique_days) >= 2:
+        prev_day = unique_days[-2]
+        prev_df = tmp[tmp["date"] == prev_day]
+        levels.prev_day_high = round(float(prev_df["high"].max()), 4)
+        levels.prev_day_low = round(float(prev_df["low"].min()), 4)
+
+    # Most recent completed Asian / London / NY sessions
+    current_dt = dts[-1]
+    current_sess = (_session_name(current_dt.hour), current_dt.date())
+
+    for s_name, attr_h, attr_l in [
+        ("asian", "prev_asian_high", "prev_asian_low"),
+        ("london", "prev_london_high", "prev_london_low"),
+        ("ny", "prev_ny_high", "prev_ny_low"),
+    ]:
+        grouped = tmp[tmp["session"] == s_name].groupby("date")
+        days_for_sess = sorted(grouped.groups.keys())
+        completed_days = [d for d in days_for_sess if (s_name, d) != current_sess]
+        if completed_days:
+            target_df = grouped.get_group(completed_days[-1])
+            setattr(levels, attr_h, round(float(target_df["high"].max()), 4))
+            setattr(levels, attr_l, round(float(target_df["low"].min()), 4))
+
+    return levels
+
+
