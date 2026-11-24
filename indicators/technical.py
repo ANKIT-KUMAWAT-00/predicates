@@ -112,3 +112,32 @@ def build_chart_overlays(candles: List[Candle]) -> Dict[str, Any]:
                 pts.append({"time": int(t), "value": fv})
         return pts
 
+    last = ind.iloc[-1]
+    latest = {
+        "ema20": _safe_float(last["ema20"]),
+        "ema50": _safe_float(last["ema50"]),
+        "ema200": _safe_float(last["ema200"]),
+        "vwap": _safe_float(last["vwap"]),
+        "atr14": _safe_float(last["atr14"]),
+        "rsi14": _safe_float(last["rsi14"]),
+        "macd": _safe_float(last["macd"]),
+        "macd_signal": _safe_float(last["macd_signal"]),
+        "macd_hist": _safe_float(last["macd_hist"]),
+        "bb_upper": _safe_float(last["bb_upper"]),
+        "bb_lower": _safe_float(last["bb_lower"]),
+        "body_ratio": _safe_float(last["body_ratio"]),
+        "roc5": _safe_float(last["roc5"]),
+        "vol_zscore": _safe_float(last["vol_zscore"]),
+    }
+
+    return {
+        "ema20": series_points("ema20"),
+        "ema50": series_points("ema50"),
+        "ema200": series_points("ema200"),
+        "vwap": series_points("vwap"),
+        "bb_upper": series_points("bb_upper"),
+        "bb_lower": series_points("bb_lower"),
+        "rsi14": series_points("rsi14"),
+        "atr14": series_points("atr14"),
+        "latest": latest,
+    }
