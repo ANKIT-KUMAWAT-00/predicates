@@ -53,3 +53,36 @@ def compute_indicators_df(df: pd.DataFrame) -> pd.DataFrame:
     ).max(axis=1)
     out["atr14"] = tr.ewm(alpha=1 / 14.0, adjust=False).mean()
 
+    # RSI 14 (Wilder)
+    delta = close.diff()
+    gain = delta.clip(lower=0.0).ewm(alpha=1 / 14.0, adjust=False).mean()
+    loss = (-delta.clip(upper=0.0)).ewm(alpha=1 / 14.0, adjust=False).mean()
+    rs = gain / loss.replace(0, np.nan)
+    out["rsi14"] = 100.0 - (100.0 / (1.0 + rs))
+    out["rsi14"] = out["rsi14"].fillna(50.0)
+
+    # MACD (12, 26, 9)
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    out["macd"] = ema12 - ema26
+    out["macd_signal"] = out["macd"].ewm(span=9, adjust=False).mean()
+    out["macd_hist"] = out["macd"] - out["macd_signal"]
+
+    # Bollinger Bands (20, 2)
+    bb_mid = close.rolling(20, min_periods=1).mean()
+    bb_std = close.rolling(20, min_periods=1).std(ddof=0).fillna(0.0)
+    out["bb_mid"] = bb_mid
+    out["bb_upper"] = bb_mid + 2.0 * bb_std
+    out["bb_lower"] = bb_mid - 2.0 * bb_std
+
+    # Candle morphology & momentum
+    candle_range = (high - low).replace(0, np.nan)
+    out["body_ratio"] = ((close - open_).abs() / candle_range).fillna(0.0).clip(0.0, 1.0)
+    out["roc5"] = close.pct_change(5).fillna(0.0) * 100.0
+    vol_mean = vol.rolling(20, min_periods=1).mean()
+    vol_std = vol.rolling(20, min_periods=1).std(ddof=0).replace(0, np.nan)
+    out["vol_zscore"] = ((vol - vol_mean) / vol_std).fillna(0.0)
+
+    return out
+
+
