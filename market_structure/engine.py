@@ -39,3 +39,39 @@ class LiquiditySweepEvent(BaseModel):
     note: str
 
 
+class SessionLevels(BaseModel):
+    prev_day_high: Optional[float] = None
+    prev_day_low: Optional[float] = None
+    current_day_high: Optional[float] = None
+    current_day_low: Optional[float] = None
+    prev_asian_high: Optional[float] = None
+    prev_asian_low: Optional[float] = None
+    prev_london_high: Optional[float] = None
+    prev_london_low: Optional[float] = None
+    prev_ny_high: Optional[float] = None
+    prev_ny_low: Optional[float] = None
+
+
+class MarketStructureOutput(BaseModel):
+    timeframe: str
+    trend_structure: Literal["BULLISH", "BEARISH", "RANGING"]
+    last_swing_high: Optional[SwingPoint] = None
+    last_swing_low: Optional[SwingPoint] = None
+    swings: List[SwingPoint] = Field(default_factory=list)
+    sequence: List[str] = Field(default_factory=list)
+    supply_demand_zones: List[SupplyDemandZone] = Field(default_factory=list)
+    liquidity_sweeps: List[LiquiditySweepEvent] = Field(default_factory=list)
+    session_levels: SessionLevels = Field(default_factory=SessionLevels)
+    summary: str = ""
+
+
+def _session_name(hour_utc: int) -> str:
+    if 0 <= hour_utc < 7:
+        return "asian"
+    if 7 <= hour_utc < 13:
+        return "london"
+    if 13 <= hour_utc < 21:
+        return "ny"
+    return "late_ny"
+
+
