@@ -176,3 +176,59 @@ def compute_session_levels(df: pd.DataFrame) -> SessionLevels:
     return levels
 
 
+def detect_supply_demand_zones(ind_df: pd.DataFrame, max_zones: int = 8) -> List[SupplyDemandZone]:
+    if len(ind_df) < 10:
+        return []
+
+    zones: List[SupplyDemandZone] = []
+    opens = ind_df["open"].to_numpy(dtype=float)
+    highs = ind_df["high"].to_numpy(dtype=float)
+    lows = ind_df["low"].to_numpy(dtype=float)
+    closes = ind_df["close"].to_numpy(dtype=float)
+    atrs = ind_df["atr14"].to_numpy(dtype=float)
+    times = ind_df["time"].to_numpy(dtype=int)
+
+    for i in range(1, len(ind_df) - 1):
+        atr = max(float(atrs[i]), 1e-6)
+        body = closes[i] - opens[i]
+        abs_body = abs(body)
+        rng = max(highs[i] - lows[i], 1e-6)
+        body_ratio = abs_body / rng
+
+        if abs_body >= 1.35 * atr and body_ratio >= 0.6:
+            base_low = float(lows[i - 1])
+            base_high = float(highs[i - 1])
+            if body > 0:
+                # Bullish displacement -> Demand zone at base candle
+                mitigated = bool(np.min(lows[i + 1 :]) <= base_high)
+                zones.append(
+                    SupplyDemandZone(
+                        id=f"dem_{times[i-1]}",
+                        zone_type="demand",
+                        low=round(base_low, 4),
+                        high=round(base_high, 4),
+                        origin_time=int(times[i - 1]),
+                        impulse_atr=round(abs_body / atr, 2),
+                        mitigated=mitigated,
+                    )
+                )
+            else:
+                # Bearish displacement -> Supply zone at base candle
+                mitigated = bool(np.max(highs[i + 1 :]) >= base_low)
+                zones.append(
+                    SupplyDemandZone(
+                        id=f"sup_{times[i-1]}",
+                        zone_type="supply",
+                        low=round(base_low, 4),
+                        high=round(base_high, 4),
+                        origin_time=int(times[i - 1]),
+                        impulse_atr=round(abs_body / atr, 2),
+                        mitigated=mitigated,
+                    )
+                )
+
+    # Prefer unmitigated and most recent zones
+    zones.sort(key=lambda z: (not z.mitigated, z.origin_time), reverse=True)
+    return zones[:max_zones]
+
+
