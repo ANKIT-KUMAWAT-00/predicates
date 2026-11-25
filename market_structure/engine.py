@@ -289,3 +289,64 @@ def detect_liquidity_sweeps(
     return sweeps[-10:]
 
 
+def analyze_market_structure(
+    candles: List[Candle],
+    timeframe: Timeframe,
+    left_bars: int = 3,
+    right_bars: int = 3,
+) -> MarketStructureOutput:
+    if len(candles) < 15:
+        return MarketStructureOutput(
+            timeframe=timeframe.value,
+            trend_structure="RANGING",
+            summary="Insufficient candles for swing structure classification.",
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind_df = compute_indicators_df(df)
+    swings = detect_swings(df, left_bars=left_bars, right_bars=right_bars)
+
+    highs = [s for s in swings if s.kind == "high"]
+    lows = [s for s in swings if s.kind == "low"]
+    last_sh = highs[-1] if highs else None
+    last_sl = lows[-1] if lows else None
+
+    recent_labels = [s.label for s in swings[-6:] if s.label in {"HH", "HL", "LH", "LL"}]
+    bull_pts = sum(1 for x in recent_labels if x in {"HH", "HL"})
+    bear_pts = sum(1 for x in recent_labels if x in {"LH", "LL"})
+
+    if bull_pts >= bear_pts + 2 or (
+        last_sh and last_sl and last_sh.label == "HH" and last_sl.label == "HL"
+    ):
+        trend: Literal["BULLISH", "BEARISH", "RANGING"] = "BULLISH"
+    elif bear_pts >= bull_pts + 2 or (
+        last_sh and last_sl and last_sh.label == "LH" and last_sl.label == "LL"
+    ):
+        trend = "BEARISH"
+    else:
+        trend = "RANGING"
+
+    sd_zones = detect_supply_demand_zones(ind_df)
+    sweeps = detect_liquidity_sweeps(df, swings)
+    sess = compute_session_levels(df)
+
+    seq = [s.label for s in swings[-8:]]
+    summary = (
+        f"{timeframe.value.upper()} structure is {trend} "
+        f"(recent swings: {' -> '.join(seq) if seq else 'none'}). "
+        f"Active S/D zones: {sum(1 for z in sd_zones if not z.mitigated)} unmitigated; "
+        f"recent sweeps: {len(sweeps)}."
+    )
+
+    return MarketStructureOutput(
+        timeframe=timeframe.value,
+        trend_structure=trend,
+        last_swing_high=last_sh,
+        last_swing_low=last_sl,
+        swings=swings[-30:],
+        sequence=seq,
+        supply_demand_zones=sd_zones,
+        liquidity_sweeps=sweeps,
+        session_levels=sess,
+        summary=summary,
+    )
