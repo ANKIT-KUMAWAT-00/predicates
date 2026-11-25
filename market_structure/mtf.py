@@ -89,3 +89,41 @@ def analyze_multi_timeframe(
     else:
         ltf = m1
 
+    if htf == "BULLISH" and ltf == "BULLISH":
+        state: MultiTimeframeOutput.__fields__["alignment_state"].annotation = "ALIGNED_BULLISH"  # type: ignore
+        conflict = False
+        explanation = "All timeframes (1H, 15M, 5M, 1M) align bullish."
+    elif htf == "BEARISH" and ltf == "BEARISH":
+        state = "ALIGNED_BEARISH"
+        conflict = False
+        explanation = "Higher and lower timeframes align bearish."
+    elif htf == "BEARISH" and ltf == "BULLISH":
+        state = "PULLBACK_IN_BEARISH_TREND"
+        conflict = True
+        explanation = (
+            f"1H ({h1}) / 15M ({m15}) remain bearish while 5M ({m5}) / 1M ({m1}) turned bullish: "
+            "potential short-term bullish retracement inside a larger bearish structure (not a confirmed reversal)."
+        )
+    elif htf == "BULLISH" and ltf == "BEARISH":
+        state = "PULLBACK_IN_BULLISH_TREND"
+        conflict = True
+        explanation = (
+            f"1H ({h1}) / 15M ({m15}) remain bullish while 5M ({m5}) / 1M ({m1}) turned bearish: "
+            "potential short-term bearish pullback inside a larger bullish structure (not a confirmed reversal)."
+        )
+    else:
+        state = "CONFLICTED_RANGING"
+        conflict = h1 != m15 or m5 != m1
+        explanation = (
+            f"Timeframes show mixed or ranging structure (1H={h1}, 15M={m15}, 5M={m5}, 1M={m1}). "
+            "Wait for clearer HTF/LTF alignment."
+        )
+
+    return MultiTimeframeOutput(
+        biases=biases,
+        alignment_state=state,
+        conflict_detected=conflict,
+        higher_tf_bias=htf,
+        lower_tf_bias=ltf,
+        explanation=explanation,
+    )
