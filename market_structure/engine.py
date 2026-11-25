@@ -269,3 +269,23 @@ def detect_liquidity_sweeps(
                 )
                 break
 
+        # Sell-side liquidity sweep below a prior swing low (wick below, close back above)
+        prior_ls = [s for s in swing_lows if s.index < i - 1]
+        for sl in prior_ls[-4:]:
+            if l < sl.price and c > sl.price:
+                sweeps.append(
+                    LiquiditySweepEvent(
+                        time=t,
+                        side="sell_side",
+                        swept_level=sl.price,
+                        wick_extreme=round(l, 4),
+                        close_price=round(c, 4),
+                        candle_index=i,
+                        note=f"Wick swept swing low {sl.price:.2f} and closed back inside at {c:.2f}",
+                    )
+                )
+                break
+
+    return sweeps[-10:]
+
+
