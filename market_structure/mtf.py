@@ -29,3 +29,38 @@ class MultiTimeframeOutput(BaseModel):
     explanation: str
 
 
+TF_ROLES = {
+    Timeframe.M1: "Entry & execution",
+    Timeframe.M5: "Short-term structure",
+    Timeframe.M15: "Trend confirmation",
+    Timeframe.H1: "Larger market direction",
+}
+
+
+def analyze_multi_timeframe(
+    candles_by_tf: Dict[Timeframe, List[Candle]],
+    structures_by_tf: Dict[Timeframe, MarketStructureOutput] | None = None,
+) -> MultiTimeframeOutput:
+    """
+    Evaluate 1m, 5m, 15m, and 1h market structure together and explicitly
+    detect retracements vs aligned trends without treating lower-TF bounces as reversals.
+    """
+    ordered = [Timeframe.H1, Timeframe.M15, Timeframe.M5, Timeframe.M1]
+    structs: Dict[Timeframe, MarketStructureOutput] = {}
+
+    for tf in ordered:
+        if structures_by_tf and tf in structures_by_tf:
+            structs[tf] = structures_by_tf[tf]
+        else:
+            structs[tf] = analyze_market_structure(candles_by_tf.get(tf, []), tf)
+
+    biases = [
+        TimeframeBias(
+            timeframe=tf.value,
+            role=TF_ROLES[tf],
+            structure=structs[tf].trend_structure,
+            last_sequence=structs[tf].sequence[-4:],
+        )
+        for tf in ordered
+    ]
+
