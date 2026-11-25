@@ -64,3 +64,28 @@ def analyze_multi_timeframe(
         for tf in ordered
     ]
 
+    h1 = structs[Timeframe.H1].trend_structure
+    m15 = structs[Timeframe.M15].trend_structure
+    m5 = structs[Timeframe.M5].trend_structure
+    m1 = structs[Timeframe.M1].trend_structure
+
+    # Higher timeframe consensus (1H + 15M)
+    if h1 == "BULLISH" and m15 == "BULLISH":
+        htf: Literal["BULLISH", "BEARISH", "RANGING"] = "BULLISH"
+    elif h1 == "BEARISH" and m15 == "BEARISH":
+        htf = "BEARISH"
+    elif h1 in {"BULLISH", "BEARISH"} and m15 == "RANGING":
+        htf = h1
+    else:
+        htf = "RANGING"
+
+    # Lower timeframe consensus (5M + 1M)
+    if m5 == "BULLISH" and m1 == "BULLISH":
+        ltf: Literal["BULLISH", "BEARISH", "RANGING"] = "BULLISH"
+    elif m5 == "BEARISH" and m1 == "BEARISH":
+        ltf = "BEARISH"
+    elif m5 in {"BULLISH", "BEARISH"}:
+        ltf = m5
+    else:
+        ltf = m1
+
