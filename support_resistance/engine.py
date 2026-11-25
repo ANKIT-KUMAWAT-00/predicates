@@ -210,3 +210,47 @@ def cluster_support_resistance(
             + 0.10 * tf_weight
         ) * 100.0
 
+        if current_price > z_high:
+            z_type: Literal["support", "resistance", "pivot"] = "support"
+        elif current_price < z_low:
+            z_type = "resistance"
+        else:
+            z_type = "pivot"
+
+        zones.append(
+            SRZone(
+                id=f"sr_{timeframe.value}_{cid}",
+                zone_type=z_type,
+                low=round(z_low, 4),
+                high=round(z_high, 4),
+                center=round(z_center, 4),
+                touches=touches,
+                rejection_strength=round(rejection_strength, 3),
+                historical_reaction_atr=round(reaction_atr, 2),
+                distance_pct=round(dist_pct, 3),
+                recency_score=round(recency_score, 3),
+                timeframe=timeframe.value,
+                score=round(min(100.0, max(0.0, raw_score)), 1),
+                last_touch_time=last_touch_time,
+                clustering_method=method_used,
+            )
+        )
+
+    zones.sort(key=lambda z: z.score, reverse=True)
+    top_zones = zones[:max_zones]
+
+    # Strict separation: nearest_support MUST be strictly below current_price (zone_type == "support")
+    supports = [z for z in top_zones if z.zone_type == "support"]
+    resistances = [z for z in top_zones if z.zone_type == "resistance"]
+    nearest_sup = max(supports, key=lambda z: z.high) if supports else None
+    nearest_res = min(resistances, key=lambda z: z.low) if resistances else None
+
+    return SRAnalysisOutput(
+        timeframe=timeframe.value,
+        method=method_used,
+        current_price=round(current_price, 4),
+        atr14=round(atr, 4),
+        zones=top_zones,
+        nearest_support=nearest_sup,
+        nearest_resistance=nearest_res,
+    )
