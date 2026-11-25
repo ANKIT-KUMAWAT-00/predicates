@@ -166,3 +166,47 @@ def cluster_support_resistance(
         last_touch_idx = max(p.index for p in pts)
         last_touch_time = int(times_arr[min(last_touch_idx, n_bars - 1)])
 
+        for i in range(n_bars):
+            if lows_arr[i] <= z_high and highs_arr[i] >= z_low:
+                touches += 1
+                last_touch_idx = i
+                last_touch_time = int(times_arr[i])
+                rng = max(highs_arr[i] - lows_arr[i], 1e-6)
+                if closes_arr[i] >= z_center:
+                    wick = max(0.0, min(opens_arr[i], closes_arr[i]) - lows_arr[i])
+                else:
+                    wick = max(0.0, highs_arr[i] - max(opens_arr[i], closes_arr[i]))
+                rejections.append(min(1.0, wick / rng))
+
+                fwd_end = min(n_bars, i + 9)
+                if fwd_end > i + 1:
+                    if closes_arr[i] >= z_center:
+                        move = float(np.max(highs_arr[i + 1 : fwd_end]) - z_center)
+                    else:
+                        move = float(z_center - np.min(lows_arr[i + 1 : fwd_end]))
+                    reactions.append(max(0.0, move / atr))
+
+        rejection_strength = float(np.mean(rejections)) if rejections else 0.3
+        reaction_atr = float(np.mean(reactions)) if reactions else 0.5
+        bars_ago = max(0, (n_bars - 1) - last_touch_idx)
+        recency_score = math.exp(-bars_ago / max(30.0, n_bars * 0.25))
+
+        dist_pct = abs(current_price - z_center) / max(current_price, 1e-6) * 100.0
+        dist_atr = abs(current_price - z_center) / atr
+        proximity_score = math.exp(-dist_atr / 6.0)
+
+        # Cap raw touches contribution and weight multi-swing clusters higher
+        swing_bonus = min(1.0, len(pts) / 3.0)
+        touch_norm = 0.5 * min(1.0, touches / 10.0) + 0.5 * swing_bonus
+        rej_norm = min(1.0, rejection_strength * 1.5)
+        react_norm = min(1.0, reaction_atr / 3.0)
+
+        raw_score = (
+            0.25 * touch_norm
+            + 0.18 * rej_norm
+            + 0.20 * react_norm
+            + 0.15 * proximity_score
+            + 0.12 * recency_score
+            + 0.10 * tf_weight
+        ) * 100.0
+
