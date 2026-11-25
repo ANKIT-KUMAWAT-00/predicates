@@ -125,3 +125,44 @@ def cluster_support_resistance(
     else:
         labels = DBSCAN(eps=eps, min_samples=2).fit_predict(prices)
 
+    raw_clusters: List[List[SwingPoint]] = []
+    grouped: dict[int, List[SwingPoint]] = {}
+    for lbl, sp in zip(labels, swings):
+        if lbl != -1:
+            grouped.setdefault(int(lbl), []).append(sp)
+
+    for pts in grouped.values():
+        raw_clusters.extend(_split_wide_cluster(pts, max_cluster_span))
+
+    # Also include recent unclustered extreme highs/lows if they define clear boundaries
+    recent_extremes = [sp for sp, lbl in zip(swings, labels) if lbl == -1][-4:]
+    for sp in recent_extremes:
+        raw_clusters.append([sp])
+
+    if not raw_clusters:
+        for sp in swings[-4:]:
+            raw_clusters.append([sp])
+
+    highs_arr = df["high"].to_numpy(dtype=float)
+    lows_arr = df["low"].to_numpy(dtype=float)
+    closes_arr = df["close"].to_numpy(dtype=float)
+    opens_arr = df["open"].to_numpy(dtype=float)
+    times_arr = df["time"].to_numpy(dtype=int)
+    n_bars = len(df)
+    tf_weight = TIMEFRAME_WEIGHTS.get(timeframe, 0.75)
+
+    zones: List[SRZone] = []
+    half_band = min(0.22 * atr, current_price * 0.0003)
+
+    for cid, pts in enumerate(raw_clusters):
+        raw_prices = [p.price for p in pts]
+        z_low = min(raw_prices) - half_band
+        z_high = max(raw_prices) + half_band
+        z_center = float(np.mean(raw_prices))
+
+        touches = 0
+        rejections: List[float] = []
+        reactions: List[float] = []
+        last_touch_idx = max(p.index for p in pts)
+        last_touch_time = int(times_arr[min(last_touch_idx, n_bars - 1)])
+
