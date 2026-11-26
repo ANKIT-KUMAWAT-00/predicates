@@ -66,3 +66,48 @@ def analyze_retest(
             reasons=["Breakout occurred on current candle; awaiting pullback/retest."],
         )
 
+    post = ind.iloc[b_idx + 1 :]
+    candles_since = len(post)
+    curr = ind.iloc[-1]
+    atr = max(float(curr["atr14"]), 1e-6)
+    med_atr = max(float(ind["atr14"].tail(50).median()), 1e-6)
+    vol_ratio = atr / med_atr
+    vol_state: Literal["LOW", "NORMAL", "HIGH"] = (
+        "HIGH" if vol_ratio > 1.35 else "LOW" if vol_ratio < 0.75 else "NORMAL"
+    )
+
+    z_low = breakout.zone_low
+    z_high = breakout.zone_high
+    level = breakout.level_price
+    curr_close = float(curr["close"])
+    curr_open = float(curr["open"])
+    curr_high = float(curr["high"])
+    curr_low = float(curr["low"])
+    curr_rng = max(curr_high - curr_low, 1e-6)
+    close_dir: Literal["BULLISH", "BEARISH", "NEUTRAL"] = (
+        "BULLISH" if curr_close > curr_open else "BEARISH" if curr_close < curr_open else "NEUTRAL"
+    )
+
+    reasons: List[str] = []
+
+    if breakout.direction == "BULLISH":
+        direction: Literal["BULLISH_RETEST", "BEARISH_RETEST", "NONE"] = "BULLISH_RETEST"
+        dist_atr = (curr_close - z_high) / atr
+        min_post_low = float(post["low"].min())
+        depth_atr = max(0.0, (z_high - min_post_low) / atr)
+        touched_zone = min_post_low <= z_high + 0.25 * atr
+        broke_below_fail = curr_close < z_low - 0.15 * atr
+
+        # Check rejection wick on most recent touch bar
+        touch_bars = post[post["low"] <= z_high + 0.25 * atr]
+        if not touch_bars.empty:
+            tb = touch_bars.iloc[-1]
+            tb_rng = max(float(tb["high"]) - float(tb["low"]), 1e-6)
+            rej_wick = max(0.0, min(float(tb["open"]), float(tb["close"])) - float(tb["low"])) / tb_rng
+            tb_close = float(tb["close"])
+            tb_time = int(tb["time"])
+        else:
+            rej_wick = max(0.0, min(curr_open, curr_close) - curr_low) / curr_rng
+            tb_close = curr_close
+            tb_time = int(curr["time"])
+
