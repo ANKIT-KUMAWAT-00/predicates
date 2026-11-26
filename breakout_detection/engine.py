@@ -169,3 +169,41 @@ def detect_breakouts(
                         if if_anom:
                             reasons.append("Isolation Forest flagged expansion anomaly")
 
+                        if not is_closed:
+                            status = "POTENTIAL"
+                            reasons.append("Bar still forming (awaiting candle close)")
+                        elif score_pts >= 4 and atr_dist >= 0.25 and b_ratio >= 0.5:
+                            status = "CONFIRMED"
+                        elif score_pts >= 2:
+                            status = "POTENTIAL"
+                        else:
+                            status = "WEAK"
+
+                events.append(
+                    BreakoutEvent(
+                        direction="BULLISH",
+                        status=status,
+                        zone_id=z.id,
+                        level_price=z.high,
+                        zone_low=z.low,
+                        zone_high=z.high,
+                        breakout_time=t_curr,
+                        breakout_index=i,
+                        close_price=round(c_curr, 4),
+                        atr_distance=round(atr_dist, 3),
+                        body_to_wick_ratio=round(b_ratio, 3),
+                        momentum_roc5=round(roc, 3),
+                        volume_zscore=round(vz, 2),
+                        cusum_shift=cusum_hit,
+                        iforest_anomaly=if_anom,
+                        wick_only=wick_only,
+                        reasons=reasons,
+                    )
+                )
+
+            # Check bearish breakout below support
+            elif c_prev >= z.low and (c_curr < z.low or l_curr < z.low):
+                wick_only = c_curr >= z.low and l_curr < z.low
+                atr_dist = (z.low - c_curr) / atr
+                reasons = []
+
