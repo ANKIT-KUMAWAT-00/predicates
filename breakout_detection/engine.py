@@ -207,3 +207,47 @@ def detect_breakouts(
                 atr_dist = (z.low - c_curr) / atr
                 reasons = []
 
+                if wick_only:
+                    status = "FAILED"
+                    reasons.append("Wick pierced below support but candle failed to close beyond zone.")
+                else:
+                    failed_later = False
+                    if i < len(df) - 1:
+                        if np.max(closes[i + 1 : min(len(df), i + 5)]) > z.low:
+                            failed_later = True
+
+                    if failed_later:
+                        status = "FAILED"
+                        reasons.append("Subsequent candle closed back inside broken support.")
+                    else:
+                        score_pts = 0
+                        if atr_dist >= 0.25:
+                            score_pts += 2
+                            reasons.append(f"Close {atr_dist:.2f} ATR below support")
+                        elif atr_dist > 0:
+                            reasons.append(f"Shallow close ({atr_dist:.2f} ATR) below support")
+                        if b_ratio >= 0.55:
+                            score_pts += 1
+                            reasons.append(f"Strong body ratio ({b_ratio:.2f})")
+                        if roc < -0.05:
+                            score_pts += 1
+                            reasons.append(f"Negative momentum (ROC5={roc:.2f}%)")
+                        if vz >= 0.5:
+                            score_pts += 1
+                            reasons.append(f"Elevated tick volume (z={vz:.2f})")
+                        if cusum_hit:
+                            score_pts += 1
+                            reasons.append("CUSUM downward regime shift triggered")
+                        if if_anom:
+                            reasons.append("Isolation Forest flagged expansion anomaly")
+
+                        if not is_closed:
+                            status = "POTENTIAL"
+                            reasons.append("Bar still forming (awaiting candle close)")
+                        elif score_pts >= 4 and atr_dist >= 0.25 and b_ratio >= 0.5:
+                            status = "CONFIRMED"
+                        elif score_pts >= 2:
+                            status = "POTENTIAL"
+                        else:
+                            status = "WEAK"
+
