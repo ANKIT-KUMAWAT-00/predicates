@@ -29,3 +29,40 @@ class RetestAnalysisOutput(BaseModel):
     reasons: List[str] = Field(default_factory=list)
 
 
+def analyze_retest(
+    candles: List[Candle],
+    breakout: Optional[BreakoutEvent],
+    timeframe: Timeframe,
+) -> RetestAnalysisOutput:
+    """
+    After a valid breakout (CONFIRMED or POTENTIAL), track price returning
+    to the broken S/R zone and classify the retest outcome.
+    """
+    if (
+        breakout is None
+        or breakout.status in {"FAILED", "WEAK"}
+        or breakout.wick_only
+        or len(candles) < 10
+    ):
+        return RetestAnalysisOutput(
+            timeframe=timeframe.value,
+            reasons=["No active confirmed/potential breakout to monitor for retest."],
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+
+    b_idx = breakout.breakout_index
+    n = len(df)
+    if b_idx >= n - 1:
+        return RetestAnalysisOutput(
+            timeframe=timeframe.value,
+            direction="BULLISH_RETEST" if breakout.direction == "BULLISH" else "BEARISH_RETEST",
+            status="PENDING",
+            retest_zone_low=breakout.zone_low,
+            retest_zone_high=breakout.zone_high,
+            breakout_level=breakout.level_price,
+            candles_since_breakout=0,
+            reasons=["Breakout occurred on current candle; awaiting pullback/retest."],
+        )
+
