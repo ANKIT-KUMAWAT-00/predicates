@@ -111,3 +111,38 @@ def analyze_retest(
             tb_close = curr_close
             tb_time = int(curr["time"])
 
+        mom_ok = float(curr["roc5"]) > 0 or float(curr["macd_hist"]) > 0
+
+        if broke_below_fail:
+            status: Literal["SUCCESSFUL", "FAILED", "PENDING", "NONE"] = "FAILED"
+            reasons.append(f"Price fell back through broken zone floor ({z_low:.2f}).")
+        elif touched_zone and curr_close > z_high and (rej_wick >= 0.30 or close_dir == "BULLISH") and tb_close >= z_low:
+            status = "SUCCESSFUL"
+            reasons.append(f"Price retested resistance-turned-support ({z_high:.2f}) with lower wick {rej_wick:.2f} and closed above.")
+            if mom_ok:
+                reasons.append("Momentum indicators confirm bullish continuation.")
+        else:
+            status = "PENDING"
+            reasons.append(
+                f"Price is {dist_atr:.2f} ATR above breakout level after {candles_since} bars; awaiting clean zone retest."
+            )
+    else:
+        direction = "BEARISH_RETEST"
+        dist_atr = (z_low - curr_close) / atr
+        max_post_high = float(post["high"].max())
+        depth_atr = max(0.0, (max_post_high - z_low) / atr)
+        touched_zone = max_post_high >= z_low - 0.25 * atr
+        broke_above_fail = curr_close > z_high + 0.15 * atr
+
+        touch_bars = post[post["high"] >= z_low - 0.25 * atr]
+        if not touch_bars.empty:
+            tb = touch_bars.iloc[-1]
+            tb_rng = max(float(tb["high"]) - float(tb["low"]), 1e-6)
+            rej_wick = max(0.0, float(tb["high"]) - max(float(tb["open"]), float(tb["close"]))) / tb_rng
+            tb_close = float(tb["close"])
+            tb_time = int(tb["time"])
+        else:
+            rej_wick = max(0.0, curr_high - max(curr_open, curr_close)) / curr_rng
+            tb_close = curr_close
+            tb_time = int(curr["time"])
+
