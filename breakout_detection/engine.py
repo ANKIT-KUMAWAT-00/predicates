@@ -65,3 +65,63 @@ def _compute_cusum_flags(returns: np.ndarray, k_sigma: float = 0.5, h_sigma: flo
     return flags
 
 
+def detect_breakouts(
+    candles: List[Candle],
+    zones: List[SRZone],
+    timeframe: Timeframe,
+    lookback_bars: int = 24,
+) -> BreakoutAnalysisOutput:
+    if len(candles) < 25 or not zones:
+        return BreakoutAnalysisOutput(
+            timeframe=timeframe.value,
+            summary="Insufficient candles or S/R zones for breakout detection.",
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+
+    closes = ind["close"].to_numpy(dtype=float)
+    opens = ind["open"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    atrs = ind["atr14"].to_numpy(dtype=float)
+    rocs = ind["roc5"].to_numpy(dtype=float)
+    vol_zs = ind["vol_zscore"].to_numpy(dtype=float)
+    body_ratios = ind["body_ratio"].to_numpy(dtype=float)
+    times = ind["time"].to_numpy(dtype=int)
+
+    returns = np.diff(closes, prepend=closes[0]) / np.maximum(closes, 1e-6)
+    cusum_flags = _compute_cusum_flags(returns)
+
+    # Isolation Forest over candle expansion features (fit on historical portion before recent lookback)
+    feats = np.column_stack(
+        [
+            np.abs(returns),
+            (highs - lows) / np.maximum(atrs, 1e-6),
+            body_ratios,
+            np.clip(vol_zs, -5.0, 5.0),
+        ]
+    )
+    train_end = max(20, len(feats) - lookback_bars)
+    iforest = IsolationForest(contamination=0.06, random_state=42)
+    iforest.fit(feats[:train_end])
+    if_preds = iforest.predict(feats)  # -1 = anomaly
+
+    start_idx = max(2, len(df) - lookback_bars)
+    events: List[BreakoutEvent] = []
+
+    for i in range(start_idx, len(df)):
+        c_curr = closes[i]
+        c_prev = closes[i - 1]
+        o_curr = opens[i]
+        h_curr = highs[i]
+        l_curr = lows[i]
+        atr = max(float(atrs[i]), 1e-6)
+        b_ratio = float(body_ratios[i])
+        roc = float(rocs[i])
+        vz = float(vol_zs[i])
+        cusum_hit = bool(cusum_flags[i])
+        if_anom = bool(if_preds[i] == -1)
+        t_curr = int(times[i])
+        is_closed = bool(candles[i].is_closed)
+
