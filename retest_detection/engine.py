@@ -146,3 +146,36 @@ def analyze_retest(
             tb_close = curr_close
             tb_time = int(curr["time"])
 
+        mom_ok = float(curr["roc5"]) < 0 or float(curr["macd_hist"]) < 0
+
+        if broke_above_fail:
+            status = "FAILED"
+            reasons.append(f"Price reclaimed above broken zone ceiling ({z_high:.2f}).")
+        elif touched_zone and curr_close < z_low and (rej_wick >= 0.30 or close_dir == "BEARISH") and tb_close <= z_high:
+            status = "SUCCESSFUL"
+            reasons.append(f"Price retested broken support ({z_low:.2f}) with upper wick {rej_wick:.2f} and closed below.")
+            if mom_ok:
+                reasons.append("Momentum indicators confirm bearish continuation.")
+        else:
+            status = "PENDING"
+            reasons.append(
+                f"Price is {dist_atr:.2f} ATR below breakout level after {candles_since} bars; awaiting clean zone retest."
+            )
+
+    return RetestAnalysisOutput(
+        timeframe=timeframe.value,
+        direction=direction,
+        status=status,
+        retest_zone_low=z_low,
+        retest_zone_high=z_high,
+        breakout_level=level,
+        candles_since_breakout=candles_since,
+        distance_from_zone_atr=round(dist_atr, 3),
+        retest_depth_atr=round(depth_atr, 3),
+        rejection_wick_ratio=round(rej_wick, 3),
+        closing_direction=close_dir,
+        momentum_confirmed=mom_ok,
+        volatility_state=vol_state,
+        confirmation_time=tb_time if status == "SUCCESSFUL" else None,
+        reasons=reasons,
+    )
