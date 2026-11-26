@@ -251,3 +251,42 @@ def detect_breakouts(
                         else:
                             status = "WEAK"
 
+                events.append(
+                    BreakoutEvent(
+                        direction="BEARISH",
+                        status=status,
+                        zone_id=z.id,
+                        level_price=z.low,
+                        zone_low=z.low,
+                        zone_high=z.high,
+                        breakout_time=t_curr,
+                        breakout_index=i,
+                        close_price=round(c_curr, 4),
+                        atr_distance=round(atr_dist, 3),
+                        body_to_wick_ratio=round(b_ratio, 3),
+                        momentum_roc5=round(roc, 3),
+                        volume_zscore=round(vz, 2),
+                        cusum_shift=cusum_hit,
+                        iforest_anomaly=if_anom,
+                        wick_only=wick_only,
+                        reasons=reasons,
+                    )
+                )
+
+    events.sort(key=lambda e: e.breakout_index)
+    latest = events[-1] if events else None
+    active_status = latest.status if latest else "NONE"
+    summary = (
+        f"Latest breakout: {latest.direction} {latest.status} at {latest.level_price:.2f} "
+        f"(ATR dist={latest.atr_distance:.2f}, body={latest.body_to_wick_ratio:.2f})."
+        if latest
+        else "No recent S/R breakout detected in lookback window."
+    )
+
+    return BreakoutAnalysisOutput(
+        timeframe=timeframe.value,
+        latest_breakout=latest,
+        recent_breakouts=events[-10:],
+        active_status=active_status,
+        summary=summary,
+    )
