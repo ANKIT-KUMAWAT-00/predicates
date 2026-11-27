@@ -34,3 +34,21 @@ class AnomalyDetectionOutput(BaseModel):
     summary: str = ""
 
 
+class _MarketAutoencoder(nn.Module):
+    def __init__(self, in_dim: int) -> None:
+        super().__init__()
+        self.encoder = nn.Sequential(
+            nn.Linear(in_dim, 8),
+            nn.Tanh(),
+            nn.Linear(8, 3),
+        )
+        self.decoder = nn.Sequential(
+            nn.Linear(3, 8),
+            nn.Tanh(),
+            nn.Linear(8, in_dim),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.decoder(self.encoder(x))
+
+
