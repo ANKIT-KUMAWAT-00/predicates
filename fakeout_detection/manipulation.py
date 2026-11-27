@@ -90,3 +90,34 @@ def detect_manipulation_zone(
     eq_score = min(1.0, eq_pools / 5.0) * 15.0
     manip_score = round(er_score + wick_score + ov_score + eq_score, 1)
 
+    in_manip = bool(price_inside and (manip_score >= 52.0 or er < 0.22))
+
+    reasons: List[str] = []
+    if er < 0.25:
+        reasons.append(f"Low Efficiency Ratio (ER={er:.2f}) — high two-way chop.")
+    if wick_dom >= 1.4:
+        reasons.append(f"Heavy stop-hunt wicks (wick/body={wick_dom:.2f}x).")
+    if eq_pools >= 3:
+        reasons.append(f"{eq_pools} Equal High/Low liquidity pools inviting sweeps.")
+    if not reasons:
+        reasons.append(f"Clean directional efficiency (ER={er:.2f}).")
+
+    escape = (
+        f"Wait for decisive candle close outside manipulation box {z_low:.2f}–{z_high:.2f} (> 0.4 ATR beyond boundary)."
+        if in_manip
+        else f"Price outside manipulation chop (ER={er:.2f})."
+    )
+
+    return ManipulationZoneOutput(
+        timeframe=timeframe.value,
+        in_manipulation_zone=in_manip,
+        zone_low=z_low,
+        zone_high=z_high,
+        efficiency_ratio=round(er, 3),
+        wick_dominance=round(wick_dom, 2),
+        overlap_ratio=round(overlap_ratio, 2),
+        equal_high_low_pools=eq_pools,
+        manipulation_score=manip_score,
+        escape_condition=escape,
+        reasons=reasons,
+    )
