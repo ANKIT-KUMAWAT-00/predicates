@@ -167,3 +167,45 @@ def detect_fakeouts(
     recent_anoms = int(np.sum(anom_flags[max(0, recent_window) :]))
     recent_sigs = [s for s in signals if s.time >= int(times[max(0, recent_window)])]
 
+    risk_pts = 0
+    if len(recent_sigs) >= 2:
+        risk_pts += 2
+        reasons.append(f"{len(recent_sigs)} trap/failed-breakout signal(s) in last 6 bars.")
+    elif len(recent_sigs) == 1:
+        risk_pts += 1
+        reasons.append("1 trap/failed-breakout signal in last 6 bars.")
+    if recent_anoms >= 2:
+        risk_pts += 1
+        reasons.append(f"Isolation Forest flagged {recent_anoms} abnormal rejection/range candle(s) recently.")
+    if breakouts.active_status == "FAILED":
+        risk_pts += 1
+        reasons.append("Most recent breakout attempt FAILED (closed back inside range).")
+
+    if risk_pts >= 4:
+        risk: Literal["LOW", "MODERATE", "HIGH", "EXTREME"] = "EXTREME"
+    elif risk_pts == 3:
+        risk = "HIGH"
+    elif risk_pts >= 1:
+        risk = "MODERATE"
+    else:
+        risk = "LOW"
+        reasons.append("No recent failed breakouts or extreme rejection traps detected.")
+
+    trap_detected: Literal["NONE", "BULL_TRAP", "BEAR_TRAP"] = (
+        recent_sigs[-1].trap_type if recent_sigs else "NONE"
+    )
+    guidance = (
+        "Liquidity sweeps detected; treat sweeps as stop-runs requiring structural break + follow-through before calling a reversal."
+        if sweeps
+        else "No active liquidity sweeps in recent bars."
+    )
+
+    return FakeoutAnalysisOutput(
+        timeframe=timeframe.value,
+        risk_level=risk,
+        trap_detected=trap_detected,
+        recent_fakeouts=signals[-6:],
+        liquidity_sweeps_count=len(sweeps),
+        sweep_guidance=guidance,
+        reasons=reasons,
+    )
