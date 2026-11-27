@@ -104,3 +104,29 @@ def detect_fakeouts(
                         iforest_anomaly=bool(anom_flags[idx]),
                         is_reversal_confirmed=bool(follow_bear and structure.trend_structure != "BULLISH"),
                         note=(
+                            f"Buy-side sweep above {sw.swept_level:.2f} with {rej_ratio:.0%} upper rejection wick. "
+                            + ("Bearish follow-through present." if follow_bear else "Sweep alone is not a confirmed reversal.")
+                        ),
+                    )
+                )
+        else:
+            rej_ratio = float(lower_wicks[idx] / rng)
+            follow_bull = idx + 1 < len(df) and closes[idx + 1] > opens[idx + 1]
+            if rej_ratio >= 0.40 or follow_bull:
+                signals.append(
+                    FakeoutSignal(
+                        time=sw.time,
+                        trap_type="BEAR_TRAP",
+                        level_price=sw.swept_level,
+                        wick_extreme=sw.wick_extreme,
+                        close_price=sw.close_price,
+                        rejection_wick_ratio=round(rej_ratio, 3),
+                        iforest_anomaly=bool(anom_flags[idx]),
+                        is_reversal_confirmed=bool(follow_bull and structure.trend_structure != "BEARISH"),
+                        note=(
+                            f"Sell-side sweep below {sw.swept_level:.2f} with {rej_ratio:.0%} lower rejection wick. "
+                            + ("Bullish follow-through present." if follow_bull else "Sweep alone is not a confirmed reversal.")
+                        ),
+                    )
+                )
+
