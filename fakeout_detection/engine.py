@@ -130,3 +130,40 @@ def detect_fakeouts(
                     )
                 )
 
+    # Also incorporate failed breakouts
+    for bo in breakouts.recent_breakouts[-4:]:
+        if bo.status == "FAILED":
+            trap: Literal["BULL_TRAP", "BEAR_TRAP"] = (
+                "BULL_TRAP" if bo.direction == "BULLISH" else "BEAR_TRAP"
+            )
+            idx = min(bo.breakout_index, len(df) - 1)
+            rej = float((upper_wicks[idx] if trap == "BULL_TRAP" else lower_wicks[idx]) / ranges[idx])
+            signals.append(
+                FakeoutSignal(
+                    time=bo.breakout_time,
+                    trap_type=trap,
+                    level_price=bo.level_price,
+                    wick_extreme=float(highs[idx] if trap == "BULL_TRAP" else lows[idx]),
+                    close_price=bo.close_price,
+                    rejection_wick_ratio=round(rej, 3),
+                    iforest_anomaly=bo.iforest_anomaly,
+                    is_reversal_confirmed=False,
+                    note=f"Failed {bo.direction.lower()} breakout around {bo.level_price:.2f} closed back inside range.",
+                )
+            )
+
+    signals.sort(key=lambda s: s.time)
+    # Deduplicate by (time, trap_type) so one bar touching multiple zones isn't double-counted
+    deduped_signals: List[FakeoutSignal] = []
+    seen_keys = set()
+    for s in signals:
+        k = (s.time, s.trap_type)
+        if k not in seen_keys:
+            seen_keys.add(k)
+            deduped_signals.append(s)
+    signals = deduped_signals
+
+    recent_window = len(df) - 6
+    recent_anoms = int(np.sum(anom_flags[max(0, recent_window) :]))
+    recent_sigs = [s for s in signals if s.time >= int(times[max(0, recent_window)])]
+
