@@ -61,3 +61,32 @@ def detect_manipulation_zone(
     wicks = (highs - np.maximum(opens, closes)) + (np.minimum(opens, closes) - lows)
     wick_dom = float(np.sum(wicks) / max(float(np.sum(bodies)), 1e-6))
 
+    # 3. Core body overlap density (20th-80th percentile box vs total range)
+    q_low = float(np.percentile(np.minimum(opens, closes), 15))
+    q_high = float(np.percentile(np.maximum(opens, closes), 85))
+    inside_cnt = sum(1 for c in closes if q_low <= c <= q_high)
+    overlap_ratio = inside_cnt / len(closes)
+
+    # 4. Equal highs / equal lows liquidity pools within 0.35 ATR
+    tol = 0.35 * atr
+    eq_pools = 0
+    for i in range(len(highs) - 2):
+        if any(abs(highs[i] - highs[j]) <= tol for j in range(i + 2, len(highs))):
+            eq_pools += 1
+        if any(abs(lows[i] - lows[j]) <= tol for j in range(i + 2, len(lows))):
+            eq_pools += 1
+    eq_pools = min(eq_pools, 10)
+
+    # Zone boundaries from recent range extremes inside window
+    z_low = round(float(np.percentile(lows, 10)), 2)
+    z_high = round(float(np.percentile(highs, 90)), 2)
+    curr_px = float(closes[-1])
+    price_inside = (z_low - 0.15 * atr) <= curr_px <= (z_high + 0.15 * atr)
+
+    # Composite manipulation score (0-100)
+    er_score = max(0.0, min(1.0, (0.35 - er) / 0.30)) * 45.0
+    wick_score = max(0.0, min(1.0, (wick_dom - 0.8) / 1.5)) * 25.0
+    ov_score = max(0.0, min(1.0, (overlap_ratio - 0.5) / 0.4)) * 15.0
+    eq_score = min(1.0, eq_pools / 5.0) * 15.0
+    manip_score = round(er_score + wick_score + ov_score + eq_score, 1)
+
