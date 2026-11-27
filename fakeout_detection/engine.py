@@ -68,3 +68,39 @@ def detect_fakeouts(
     lower_wicks = np.minimum(opens, closes) - lows
     ranges = np.maximum(highs - lows, 1e-6)
 
+    feats = np.column_stack(
+        [
+            ranges / atrs,
+            upper_wicks / ranges,
+            lower_wicks / ranges,
+            np.clip(vol_zs, -5.0, 5.0),
+        ]
+    )
+    iforest = IsolationForest(contamination=0.07, random_state=42)
+    iforest.fit(feats)
+    anom_flags = iforest.predict(feats) == -1
+
+    signals: List[FakeoutSignal] = []
+    reasons: List[str] = []
+
+    # Evaluate liquidity sweeps against structural confirmation (do NOT auto-classify as reversal)
+    sweeps: List[LiquiditySweepEvent] = structure.liquidity_sweeps
+    for sw in sweeps[-5:]:
+        idx = min(sw.candle_index, len(df) - 1)
+        rng = ranges[idx]
+        if sw.side == "buy_side":
+            rej_ratio = float(upper_wicks[idx] / rng)
+            # Only consider reversal bias if HTF/local structure isn't strongly opposing or follow-through bar closed bearish
+            follow_bear = idx + 1 < len(df) and closes[idx + 1] < opens[idx + 1]
+            if rej_ratio >= 0.40 or follow_bear:
+                signals.append(
+                    FakeoutSignal(
+                        time=sw.time,
+                        trap_type="BULL_TRAP",
+                        level_price=sw.swept_level,
+                        wick_extreme=sw.wick_extreme,
+                        close_price=sw.close_price,
+                        rejection_wick_ratio=round(rej_ratio, 3),
+                        iforest_anomaly=bool(anom_flags[idx]),
+                        is_reversal_confirmed=bool(follow_bear and structure.trend_structure != "BULLISH"),
+                        note=(
