@@ -209,3 +209,49 @@ def analyze_market_regime(
     curr_close = float(closes[-1])
     curr_roc = float(roc5[-1])
 
+    evidence: List[str] = [
+        f"HMM State #{curr_state} (prob={max(curr_probs):.2f}, mean_ret={state_mean_ret:+.4f}%, entropy={norm_entropy:.2f})",
+        f"K-Means Cluster #{curr_km}: {km_desc}",
+        f"ATR Volatility Percentile: {vol_percentile:.0f}th (ATR={atrs[-1]:.2f}, {curr_atr_pct:.3f}% of price)",
+        f"PCA variance explained (top {n_pca}): {[round(v * 100, 1) for v in pca_var]}%",
+    ]
+    if bars_since_cp is not None:
+        evidence.append(f"Last change-point ({cp_events[-1].method}) occurred {bars_since_cp} bar(s) ago.")
+
+    if norm_entropy > 0.68 or (bars_since_cp is not None and bars_since_cp <= 3) or state_switched_recently:
+        regime: RegimeLabel = "POTENTIAL_REGIME_TRANSITION"
+        evidence.append("Elevated HMM posterior entropy or recent change-point indicates regime transition.")
+    elif vol_percentile >= 85.0:
+        regime = "HIGH_VOLATILITY"
+    elif vol_percentile <= 20.0 and abs(curr_roc) < 0.08:
+        regime = "LOW_VOLATILITY"
+    elif (curr_close > curr_ema20 > curr_ema50 and curr_roc > 0.02) or (state_mean_ret > 0.015 and curr_close > curr_ema50):
+        regime = "TRENDING_BULLISH"
+    elif (curr_close < curr_ema20 < curr_ema50 and curr_roc < -0.02) or (state_mean_ret < -0.015 and curr_close < curr_ema50):
+        regime = "TRENDING_BEARISH"
+    else:
+        regime = "SIDEWAYS_RANGING"
+
+    explanation = (
+        f"Detected {regime.replace('_', ' ')} on {timeframe.value.upper()}: "
+        f"HMM state #{curr_state} ({max(curr_probs):.0%} posterior), "
+        f"K-Means '{km_desc}', volatility at {vol_percentile:.0f}th percentile."
+    )
+
+    return RegimeDetectionOutput(
+        timeframe=timeframe.value,
+        regime=regime,
+        hmm_state=curr_state,
+        hmm_state_probabilities=curr_probs,
+        hmm_entropy=round(norm_entropy, 3),
+        kmeans_cluster=curr_km,
+        kmeans_label=km_desc,
+        pca_explained_variance=pca_var,
+        pca_current_coords=pca_curr,
+        changepoints=cp_events[-8:],
+        bars_since_last_changepoint=bars_since_cp,
+        volatility_percentile=round(vol_percentile, 1),
+        evidence=evidence,
+        explanation=explanation,
+        model_health=health,
+    )
