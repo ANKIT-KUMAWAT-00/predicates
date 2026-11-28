@@ -172,3 +172,48 @@ def run_ml_forecaster(
     X_val = scaler.transform(X_val_raw)
     X_all = scaler.transform(X)
 
+    # 1. HistGradientBoostingClassifier (handles non-linear interactions cleanly)
+    unique_classes = np.unique(y_train)
+    if len(unique_classes) < 2:
+        return MLForecastOutput(
+            timeframe=timeframe.value,
+            horizon_bars=horizon,
+            model_status="WARMUP",
+            summary="Market stayed within transaction cost band across training window.",
+        )
+
+    gbdt = HistGradientBoostingClassifier(
+        max_iter=80,
+        max_depth=4,
+        learning_rate=0.06,
+        min_samples_leaf=10,
+        l2_regularization=1.0,
+        random_state=42,
+    )
+    gbdt.fit(X_train, y_train)
+
+    def _expand_probs(probs: np.ndarray, classes: np.ndarray) -> np.ndarray:
+        out = np.zeros((len(probs), 3), dtype=float)
+        for col_idx, cls_id in enumerate(classes):
+            out[:, int(cls_id)] = probs[:, col_idx]
+        return out
+
+    gbdt_val_probs = _expand_probs(gbdt.predict_proba(X_val), gbdt.classes_)
+    gbdt_now_probs = _expand_probs(gbdt.predict_proba(X_all[-1:]), gbdt.classes_)[0]
+
+    # 2. PyTorch GRU sequence forecaster over rolling `seq_len` windows
+    def _make_sequences(start_idx: int, end_idx: int) -> tuple[np.ndarray, np.ndarray]:
+        seqs, targets = [], []
+        for idx in range(max(start_idx, seq_len), end_idx):
+            seqs.append(X_all[idx - seq_len + 1 : idx + 1])
+            targets.append(y[idx])
+        if not seqs:
+            return np.empty((0, seq_len, X_all.shape[1])), np.empty((0,), dtype=int)
+        return np.array(seqs, dtype=np.float32), np.array(targets, dtype=int)
+
+    X_seq_tr, y_seq_tr = _make_sequences(warmup_skip + seq_len, train_end)
+    X_seq_val, _ = _make_sequences(val_start, usable_end)
+
+    gru_val_probs = gbdt_val_probs.copy()
+    gru_now_probs = gbdt_now_probs.copy()
+
