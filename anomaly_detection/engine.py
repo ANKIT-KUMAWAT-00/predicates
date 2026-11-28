@@ -52,3 +52,49 @@ class _MarketAutoencoder(nn.Module):
         return self.decoder(self.encoder(x))
 
 
+def detect_anomalies(
+    candles: List[Candle],
+    timeframe: Timeframe,
+) -> AnomalyDetectionOutput:
+    """
+    Run Isolation Forest + a PyTorch Autoencoder on bar microstructure features
+    to detect unusual market behavior without forcing directional signals.
+    """
+    if len(candles) < 40:
+        return AnomalyDetectionOutput(
+            timeframe=timeframe.value,
+            is_anomalous_now=False,
+            iforest_anomaly_now=False,
+            autoencoder_anomaly_now=False,
+            current_iforest_score=0.0,
+            current_ae_mse=0.0,
+            ae_threshold_p95=0.0,
+            summary=f"Insufficient candles ({len(candles)} < 40) for anomaly models.",
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+
+    closes = ind["close"].to_numpy(dtype=float)
+    opens = ind["open"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 1e-6)
+    times = ind["time"].to_numpy(dtype=int)
+
+    ret = np.diff(closes, prepend=closes[0]) / np.maximum(closes, 1e-6)
+    rng_atr = (highs - lows) / atrs
+    body_ratio = ind["body_ratio"].to_numpy(dtype=float)
+    upper_wick = (highs - np.maximum(opens, closes)) / np.maximum(highs - lows, 1e-6)
+    lower_wick = (np.minimum(opens, closes) - lows) / np.maximum(highs - lows, 1e-6)
+    vol_z = np.clip(ind["vol_zscore"].to_numpy(dtype=float), -5.0, 5.0)
+    rsi_diff = np.diff(ind["rsi14"].to_numpy(dtype=float), prepend=50.0)
+
+    X = np.column_stack([ret * 100.0, rng_atr, body_ratio, upper_wick, lower_wick, vol_z, rsi_diff])
+    X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
+
+    split = max(30, len(X) - 10)
+    scaler = StandardScaler()
+    X_train = scaler.fit_transform(X[:split])
+    X_all = scaler.transform(X)
+
