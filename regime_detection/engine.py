@@ -164,3 +164,48 @@ def analyze_market_regime(
     else:
         km_desc = "Low-Momentum Compression"
 
+    # 4. Change-point detection (PELT via ruptures + CUSUM)
+    cp_events: List[ChangePointEvent] = []
+    signal_2d = np.column_stack([log_ret * 100.0, atr_pct])
+    try:
+        min_sz = max(8, len(signal_2d) // 20)
+        algo = rpt.Pelt(model="rbf", min_size=min_sz).fit(signal_2d)
+        pen = max(3.0, math.log(len(signal_2d)) * 1.8)
+        bkps = algo.predict(pen=pen)
+        for idx in bkps[:-1]:  # last element is len(signal)
+            if 0 <= idx < len(times):
+                cp_events.append(
+                    ChangePointEvent(
+                        index=int(idx),
+                        time=int(times[idx]),
+                        method="PELT",
+                        note="Structural shift in return/volatility distribution (PELT).",
+                    )
+                )
+    except Exception:
+        pass
+
+    for idx in _cusum_indices(log_ret * 100.0)[-4:]:
+        cp_events.append(
+            ChangePointEvent(
+                index=int(idx),
+                time=int(times[idx]),
+                method="CUSUM",
+                note="Cumulative directional return shift (CUSUM).",
+            )
+        )
+
+    cp_events.sort(key=lambda e: e.index)
+    bars_since_cp = (len(df) - 1 - cp_events[-1].index) if cp_events else None
+
+    # Volatility percentile across window
+    curr_atr_pct = float(atr_pct[-1])
+    vol_percentile = float(np.mean(atr_pct <= curr_atr_pct) * 100.0)
+    state_switched_recently = len(states) >= 4 and len(set(states[-4:])) > 1
+
+    # Map evidence into canonical regime label
+    curr_ema20 = float(ind["ema20"].iloc[-1])
+    curr_ema50 = float(ind["ema50"].iloc[-1])
+    curr_close = float(closes[-1])
+    curr_roc = float(roc5[-1])
+
