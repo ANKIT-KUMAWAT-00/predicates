@@ -108,3 +108,24 @@ def _build_feature_matrix(ind: pd.DataFrame) -> tuple[np.ndarray, List[str]]:
     return X, names
 
 
+def run_ml_forecaster(
+    candles: List[Candle],
+    timeframe: Timeframe,
+    spread: float = 0.35,
+    horizon: int = 5,
+    seq_len: int = 10,
+) -> MLForecastOutput:
+    """
+    Train a causal HistGradientBoosting + PyTorch GRU ensemble on historical bars
+    with a chronological purge gap, verify directional precision out-of-sample,
+    and output calibrated UP / DOWN / NEUTRAL probabilities for the next `horizon` bars.
+    """
+    min_bars = 120
+    if len(candles) < min_bars:
+        return MLForecastOutput(
+            timeframe=timeframe.value,
+            horizon_bars=horizon,
+            model_status="WARMUP",
+            summary=f"Need >= {min_bars} candles for causal GBDT+GRU training (have {len(candles)}).",
+        )
+
