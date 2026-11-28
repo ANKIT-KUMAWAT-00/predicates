@@ -50,3 +50,61 @@ class _TemporalGRU(nn.Module):
         return self.head(out[:, -1, :])
 
 
+def _build_feature_matrix(ind: pd.DataFrame) -> tuple[np.ndarray, List[str]]:
+    closes = ind["close"].to_numpy(dtype=float)
+    opens = ind["open"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 1e-6)
+    ema20 = ind["ema20"].to_numpy(dtype=float)
+    ema50 = ind["ema50"].to_numpy(dtype=float)
+    ema200 = ind["ema200"].to_numpy(dtype=float)
+    vwap = ind["vwap"].fillna(ind["close"]).to_numpy(dtype=float)
+    bb_upper = ind["bb_upper"].to_numpy(dtype=float)
+    bb_lower = ind["bb_lower"].to_numpy(dtype=float)
+
+    s_close = pd.Series(closes)
+    ret1 = s_close.pct_change(1).fillna(0.0).to_numpy() * 100.0
+    ret3 = s_close.pct_change(3).fillna(0.0).to_numpy() * 100.0
+    ret5 = s_close.pct_change(5).fillna(0.0).to_numpy() * 100.0
+    ret12 = s_close.pct_change(12).fillna(0.0).to_numpy() * 100.0
+
+    dist_ema20 = (closes - ema20) / atrs
+    dist_ema50 = (closes - ema50) / atrs
+    ema_spread_fast = (ema20 - ema50) / atrs
+    ema_spread_slow = (ema50 - ema200) / atrs
+    dist_vwap = (closes - vwap) / atrs
+
+    bb_width = np.maximum(bb_upper - bb_lower, 1e-6)
+    bb_pos = (closes - bb_lower) / bb_width - 0.5
+    atr_pct = atrs / np.maximum(closes, 1e-6) * 100.0
+
+    rsi_centered = (ind["rsi14"].to_numpy(dtype=float) - 50.0) / 50.0
+    macd_hist_atr = ind["macd_hist"].to_numpy(dtype=float) / atrs
+    body_ratio = ind["body_ratio"].to_numpy(dtype=float)
+    signed_body = np.sign(closes - opens) * body_ratio
+
+    rng = np.maximum(highs - lows, 1e-6)
+    upper_wick = (highs - np.maximum(opens, closes)) / rng
+    lower_wick = (np.minimum(opens, closes) - lows) / rng
+    vol_z = np.clip(ind["vol_zscore"].to_numpy(dtype=float), -4.0, 4.0)
+    signed_vol = np.sign(closes - opens) * np.abs(vol_z)
+
+    names = [
+        "ret1", "ret3", "ret5", "ret12",
+        "dist_ema20", "dist_ema50", "ema20_50", "ema50_200",
+        "dist_vwap", "bb_pos", "atr_pct", "rsi",
+        "macd_atr", "signed_body", "upper_wick", "lower_wick", "signed_vol",
+    ]
+    X = np.column_stack(
+        [
+            ret1, ret3, ret5, ret12,
+            dist_ema20, dist_ema50, ema_spread_fast, ema_spread_slow,
+            dist_vwap, bb_pos, atr_pct, rsi_centered,
+            macd_hist_atr, signed_body, upper_wick, lower_wick, signed_vol,
+        ]
+    )
+    X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
+    return X, names
+
+
