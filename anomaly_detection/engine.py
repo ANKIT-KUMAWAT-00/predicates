@@ -98,3 +98,32 @@ def detect_anomalies(
     X_train = scaler.fit_transform(X[:split])
     X_all = scaler.transform(X)
 
+    # 1. Isolation Forest
+    iforest = IsolationForest(contamination=0.05, random_state=42)
+    iforest.fit(X_train)
+    if_preds = iforest.predict(X_all)  # -1 = anomaly
+    if_scores = iforest.decision_function(X_all)  # lower = more anomalous
+
+    # 2. PyTorch Autoencoder
+    torch.manual_seed(42)
+    model = _MarketAutoencoder(X_all.shape[1])
+    opt = torch.optim.Adam(model.parameters(), lr=0.02)
+    loss_fn = nn.MSELoss(reduction="none")
+
+    t_train = torch.tensor(X_train, dtype=torch.float32)
+    model.train()
+    for _ in range(45):
+        opt.zero_grad()
+        recon = model(t_train)
+        loss = torch.mean((recon - t_train) ** 2)
+        loss.backward()
+        opt.step()
+
+    model.eval()
+    with torch.no_grad():
+        t_all = torch.tensor(X_all, dtype=torch.float32)
+        recon_all = model(t_all)
+        mse_per_bar = torch.mean(loss_fn(recon_all, t_all), dim=1).numpy()
+
+    ae_p95 = float(np.percentile(mse_per_bar[:split], 95))
+
