@@ -127,3 +127,44 @@ def detect_anomalies(
 
     ae_p95 = float(np.percentile(mse_per_bar[:split], 95))
 
+    events: List[AnomalyEvent] = []
+    start_scan = max(0, len(X) - 20)
+    for i in range(start_scan, len(X)):
+        if_hit = bool(if_preds[i] == -1)
+        ae_hit = bool(mse_per_bar[i] > ae_p95)
+        if if_hit or ae_hit:
+            reasons = []
+            if if_hit:
+                reasons.append(f"IsolationForest outlier (score={if_scores[i]:.3f})")
+            if ae_hit:
+                reasons.append(f"Autoencoder MSE={mse_per_bar[i]:.3f} > p95({ae_p95:.3f})")
+            events.append(
+                AnomalyEvent(
+                    time=int(times[i]),
+                    index=i,
+                    iforest_score=round(float(if_scores[i]), 4),
+                    autoencoder_mse=round(float(mse_per_bar[i]), 4),
+                    reason="; ".join(reasons),
+                )
+            )
+
+    if_now = bool(if_preds[-1] == -1)
+    ae_now = bool(mse_per_bar[-1] > ae_p95)
+    is_now = if_now or ae_now
+    summary = (
+        "Unusual market behavior flagged on current bar."
+        if is_now
+        else f"Current bar microstructure within normal distribution (AE MSE={mse_per_bar[-1]:.3f} <= p95 {ae_p95:.3f})."
+    )
+
+    return AnomalyDetectionOutput(
+        timeframe=timeframe.value,
+        is_anomalous_now=is_now,
+        iforest_anomaly_now=if_now,
+        autoencoder_anomaly_now=ae_now,
+        current_iforest_score=round(float(if_scores[-1]), 4),
+        current_ae_mse=round(float(mse_per_bar[-1]), 4),
+        ae_threshold_p95=round(ae_p95, 4),
+        recent_anomalies=events[-6:],
+        summary=summary,
+    )
