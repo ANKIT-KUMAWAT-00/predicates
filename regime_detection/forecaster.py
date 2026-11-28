@@ -129,3 +129,46 @@ def run_ml_forecaster(
             summary=f"Need >= {min_bars} candles for causal GBDT+GRU training (have {len(candles)}).",
         )
 
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+    X, feat_names = _build_feature_matrix(ind)
+
+    closes = ind["close"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 1e-6)
+    n = len(df)
+
+    # Cost-aware 3-class labels: 0=DOWN, 1=NEUTRAL, 2=UP
+    y = np.ones(n, dtype=int)
+    for t in range(n - horizon):
+        fwd_move = closes[t + horizon] - closes[t]
+        threshold = max(0.35 * atrs[t] + spread, closes[t] * 0.0003)
+        if fwd_move > threshold:
+            y[t] = 2
+        elif fwd_move < -threshold:
+            y[t] = 0
+        else:
+            y[t] = 1
+
+    # Chronological split with purge gap to prevent any look-ahead leakage
+    usable_end = n - horizon
+    train_end = int(usable_end * 0.72)
+    val_start = train_end + horizon
+    if train_end < 60 or val_start >= usable_end - 10:
+        return MLForecastOutput(
+            timeframe=timeframe.value,
+            horizon_bars=horizon,
+            model_status="WARMUP",
+            summary="Insufficient non-overlapping bars for purged walk-forward split.",
+        )
+
+    warmup_skip = 25
+    X_train_raw = X[warmup_skip:train_end]
+    y_train = y[warmup_skip:train_end]
+    X_val_raw = X[val_start:usable_end]
+    y_val = y[val_start:usable_end]
+
+    scaler = StandardScaler()
+    X_train = scaler.fit_transform(X_train_raw)
+    X_val = scaler.transform(X_val_raw)
+    X_all = scaler.transform(X)
+
