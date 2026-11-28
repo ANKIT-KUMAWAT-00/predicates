@@ -134,3 +134,33 @@ def analyze_market_regime(
         post_probs = np.ones((len(X_scaled), 1))
         health = "DEGRADED"
 
+    curr_state = int(states[-1])
+    curr_probs = [round(float(p), 3) for p in post_probs[-1]]
+    entropy = float(-np.sum([p * math.log(max(p, 1e-12)) for p in post_probs[-1]]))
+    max_entropy = math.log(max(len(curr_probs), 2))
+    norm_entropy = entropy / max_entropy if max_entropy > 0 else 0.0
+
+    # Empirical profile of the current HMM state
+    state_mask = states == curr_state
+    state_mean_ret = float(np.mean(log_ret[state_mask]) * 100.0) if np.any(state_mask) else 0.0
+    state_mean_atr = float(np.mean(atr_pct[state_mask])) if np.any(state_mask) else float(atr_pct[-1])
+
+    # 3. K-Means behavior clustering
+    n_clusters = 4 if len(X_scaled) >= 60 else 3
+    km = KMeans(n_clusters=n_clusters, n_init=10, random_state=42)
+    km_labels = km.fit_predict(X_pca)
+    curr_km = int(km_labels[-1])
+    km_mask = km_labels == curr_km
+    km_ret = float(np.mean(roc5[km_mask])) if np.any(km_mask) else 0.0
+    km_atr = float(np.mean(atr_pct[km_mask])) if np.any(km_mask) else float(atr_pct[-1])
+    med_atr_pct = float(np.median(atr_pct))
+
+    if km_atr > med_atr_pct * 1.25:
+        km_desc = "High-Volatility Expansion"
+    elif km_ret > 0.06:
+        km_desc = "Bullish Momentum Cluster"
+    elif km_ret < -0.06:
+        km_desc = "Bearish Momentum Cluster"
+    else:
+        km_desc = "Low-Momentum Compression"
+
