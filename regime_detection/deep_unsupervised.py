@@ -214,3 +214,47 @@ def run_deep_unsupervised(
     curr_mse = float(per_bar_mse[-1])
     is_novel = bool(curr_mse > mse_p95)
 
+    # Fit BayesianGaussianMixture strictly on causal training latent vectors
+    n_clusters = 6 if np.sum(train_mask) >= 60 else 4
+    bgmm = BayesianGaussianMixture(
+        n_components=n_clusters,
+        covariance_type="full",
+        weight_concentration_prior=0.5,
+        max_iter=200,
+        random_state=42,
+    )
+    Z_tr = Z_all[train_mask]
+    bgmm.fit(Z_tr)
+
+    all_probs = bgmm.predict_proba(Z_all)
+    all_labels = bgmm.predict(Z_all)
+
+    # Precompute causal forward ATR moves & MFE for profiling clusters
+    fwd_atr = np.zeros(len(seq_indices), dtype=float)
+    mfe_up_atr = np.zeros(len(seq_indices), dtype=float)
+    mfe_dn_atr = np.zeros(len(seq_indices), dtype=float)
+    is_chop = np.zeros(len(seq_indices), dtype=bool)
+
+    for k_i, bar_i in enumerate(seq_indices):
+        if bar_i + horizon < n:
+            atr_i = atrs[bar_i]
+            cost = max(0.35 * atr_i + spread, closes[bar_i] * 0.0003)
+            mv = closes[bar_i + horizon] - closes[bar_i]
+            fwd_atr[k_i] = mv / atr_i
+            mfe_up_atr[k_i] = float(np.max(highs[bar_i + 1 : bar_i + horizon + 1]) - closes[bar_i]) / atr_i
+            mfe_dn_atr[k_i] = float(closes[bar_i] - np.min(lows[bar_i + 1 : bar_i + horizon + 1])) / atr_i
+            is_chop[k_i] = abs(mv) < cost
+
+    profiles: Dict[int, LatentClusterProfile] = {}
+    for cid in range(n_clusters):
+        tr_c = train_mask & (all_labels == cid)
+        val_c = val_mask & (all_labels == cid)
+        tr_cnt = int(np.sum(tr_c))
+        if tr_cnt == 0:
+            continue
+
+        mean_fwd = float(np.mean(fwd_atr[tr_c]))
+        med_up = float(np.median(mfe_up_atr[tr_c]))
+        med_dn = float(np.median(mfe_dn_atr[tr_c]))
+        chop_r = float(np.mean(is_chop[tr_c]))
+
