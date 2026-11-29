@@ -83,3 +83,32 @@ class _TemporalConvVAE(nn.Module):
         self.fc_mu = nn.Linear(flat_dim, latent_dim)
         self.fc_logvar = nn.Linear(flat_dim, latent_dim)
 
+        self.fc_dec = nn.Linear(latent_dim, flat_dim)
+        self.decoder_conv = nn.Sequential(
+            nn.Conv1d(24, 32, kernel_size=3, padding=1),
+            nn.GELU(),
+            nn.Conv1d(32, in_channels, kernel_size=3, padding=1),
+        )
+
+    def encode(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        h = self.encoder_conv(x)
+        h_flat = h.flatten(start_dim=1)
+        return self.fc_mu(h_flat), torch.clamp(self.fc_logvar(h_flat), -6.0, 4.0)
+
+    def reparameterize(self, mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
+        if self.training:
+            std = torch.exp(0.5 * logvar)
+            return mu + torch.randn_like(std) * std
+        return mu
+
+    def decode(self, z: torch.Tensor) -> torch.Tensor:
+        h = F.gelu(self.fc_dec(z)).view(z.size(0), 24, self.seq_len)
+        return self.decoder_conv(h)
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        mu, logvar = self.encode(x)
+        z = self.reparameterize(mu, logvar)
+        recon = self.decode(z)
+        return recon, mu, logvar
+
+
