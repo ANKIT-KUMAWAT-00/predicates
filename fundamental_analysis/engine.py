@@ -40,3 +40,55 @@ GOLD_MACRO_KEYWORDS = (
 )
 
 
+class MacroMetric(BaseModel):
+    symbol: str
+    name: str
+    value: Optional[float] = None
+    change_pct: Optional[float] = None
+    unit: str = ""
+    gold_bias: Literal["BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "NEUTRAL", "UNAVAILABLE"] = "UNAVAILABLE"
+    status: Literal["VERIFIED", "UNAVAILABLE"] = "UNAVAILABLE"
+    last_update_ist: Optional[str] = None
+    note: str = ""
+
+
+class EconomicEvent(BaseModel):
+    title: str
+    country: str
+    impact: str
+    release_time_utc: str
+    release_time_ist: str
+    is_upcoming: bool
+    previous: str = ""
+    forecast: str = ""
+    actual: str = ""
+    expected_gold_impact: Literal[
+        "BULLISH_POTENTIAL",
+        "BEARISH_POTENTIAL",
+        "VOLATILITY_RISK",
+        "NEUTRAL",
+    ] = "VOLATILITY_RISK"
+    actual_reaction_note: str = ""
+    data_status: Literal["VERIFIED", "ESTIMATED", "UNAVAILABLE"] = "VERIFIED"
+
+
+class FedHeadline(BaseModel):
+    title: str
+    published_ist: str
+    link: str
+
+
+class FundamentalAnalysisOutput(BaseModel):
+    dxy: MacroMetric
+    us10y_nominal: MacroMetric
+    us10y_real_yield: MacroMetric
+    macro_bias_for_gold: Literal["BULLISH", "BEARISH", "MIXED", "UNAVAILABLE"] = "UNAVAILABLE"
+    high_impact_news_within_60m: bool = False
+    upcoming_events: List[EconomicEvent] = Field(default_factory=list)
+    fed_announcements: List[FedHeadline] = Field(default_factory=list)
+    news: Optional[NewsIntelligenceOutput] = None
+    speeches: Optional[USSpeechesOutput] = None
+    last_refresh_ist: str
+    limitations: str = ""
+
+
