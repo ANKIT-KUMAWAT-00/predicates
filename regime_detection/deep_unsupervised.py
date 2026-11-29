@@ -171,3 +171,46 @@ def run_deep_unsupervised(
     seq_arr = np.array(seq_list, dtype=np.float32)
     idx_arr = np.array(seq_indices, dtype=int)
 
+    train_mask = idx_arr < train_end
+    val_mask = (idx_arr >= val_start) & (idx_arr < usable_end)
+    X_tr_t = torch.from_numpy(seq_arr[train_mask])
+    X_all_t = torch.from_numpy(seq_arr)
+
+    torch.manual_seed(42)
+    np.random.seed(42)
+    model = _TemporalConvVAE(in_channels=X_scaled.shape[1], seq_len=seq_len, latent_dim=8)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.008, weight_decay=1e-4)
+
+    # Joint VAE + Temporal-Neighborhood Contrastive Training
+    model.train()
+    n_tr = X_tr_t.size(0)
+    for _ in range(38):
+        opt.zero_grad()
+        recon, mu, logvar = model(X_tr_t)
+        recon_loss = F.mse_loss(recon, X_tr_t)
+        kl_loss = -0.5 * torch.mean(1.0 + logvar - mu.pow(2) - logvar.exp())
+
+        # Temporal consistency: adjacent windows closer than shifted windows
+        if n_tr > 10:
+            z_norm = F.normalize(mu, dim=1)
+            pos_sim = torch.sum(z_norm[:-1] * z_norm[1:], dim=1)
+            perm = torch.roll(torch.arange(n_tr), shifts=max(5, n_tr // 3))
+            neg_sim = torch.sum(z_norm[:-1] * z_norm[perm[:-1]], dim=1)
+            contrast_loss = torch.mean(F.relu(neg_sim - pos_sim + 0.25))
+        else:
+            contrast_loss = torch.tensor(0.0)
+
+        loss = recon_loss + 0.04 * kl_loss + 0.15 * contrast_loss
+        loss.backward()
+        opt.step()
+
+    model.eval()
+    with torch.no_grad():
+        recon_all, mu_all, _ = model(X_all_t)
+        per_bar_mse = torch.mean((recon_all - X_all_t) ** 2, dim=(1, 2)).numpy()
+        Z_all = mu_all.numpy()
+
+    mse_p95 = float(np.percentile(per_bar_mse[train_mask], 95))
+    curr_mse = float(per_bar_mse[-1])
+    is_novel = bool(curr_mse > mse_p95)
+
