@@ -112,3 +112,62 @@ class _TemporalConvVAE(nn.Module):
         return recon, mu, logvar
 
 
+def run_deep_unsupervised(
+    candles: List[Candle],
+    timeframe: Timeframe,
+    spread: float = 0.35,
+    seq_len: int = 16,
+    horizon: int = 6,
+) -> DeepUnsupervisedOutput:
+    """
+    Causal Deep Unsupervised TCN-VAE + Temporal Contrastive + BayesianGMM engine:
+    - Fits strictly on chronological prefix [:train_end] (zero look-ahead)
+    - Discovers up to 6 latent multi-bar market archetypes
+    - Validates cluster directional bias & MFE out-of-sample on [train_end+horizon : -horizon]
+    """
+    min_bars = 120
+    if len(candles) < min_bars:
+        return DeepUnsupervisedOutput(
+            timeframe=timeframe.value,
+            model_status="WARMUP",
+            summary=f"Need >= {min_bars} bars for Deep TCN-VAE + BayesianGMM (have {len(candles)}).",
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+    X_raw, _ = _build_feature_matrix(ind)
+
+    closes = ind["close"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 1e-6)
+    n = len(df)
+
+    # Chronological causal split with purge gap
+    usable_end = n - horizon
+    train_end = int(usable_end * 0.70)
+    val_start = train_end + horizon
+    warmup_skip = 20
+
+    scaler = StandardScaler()
+    scaler.fit(X_raw[warmup_skip:train_end])
+    X_scaled = np.clip(scaler.transform(X_raw), -5.0, 5.0)
+
+    # Build (N_seq, C, seq_len) tensors
+    seq_indices: List[int] = []
+    seq_list: List[np.ndarray] = []
+    for idx in range(warmup_skip + seq_len - 1, n):
+        window = X_scaled[idx - seq_len + 1 : idx + 1].T  # (C, seq_len)
+        seq_indices.append(idx)
+        seq_list.append(window)
+
+    if len(seq_list) < 60:
+        return DeepUnsupervisedOutput(
+            timeframe=timeframe.value,
+            model_status="WARMUP",
+            summary="Insufficient sequence windows for Deep TCN-VAE.",
+        )
+
+    seq_arr = np.array(seq_list, dtype=np.float32)
+    idx_arr = np.array(seq_indices, dtype=int)
+
