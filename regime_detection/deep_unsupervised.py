@@ -258,3 +258,39 @@ def run_deep_unsupervised(
         med_dn = float(np.median(mfe_dn_atr[tr_c]))
         chop_r = float(np.mean(is_chop[tr_c]))
 
+        if chop_r >= 0.62:
+            arch: ClusterArchetype = "CHOP_MANIPULATION_CLUSTER"
+        elif mean_fwd >= 0.30 and med_up > med_dn * 1.15:
+            arch = "BULLISH_EXPANSION_CLUSTER"
+        elif mean_fwd <= -0.30 and med_dn > med_up * 1.15:
+            arch = "BEARISH_EXPANSION_CLUSTER"
+        elif med_up < 0.8 and med_dn < 0.8:
+            arch = "LOW_VOL_COMPRESSION_CLUSTER"
+        else:
+            arch = "TRANSITION_VOLATILITY_CLUSTER"
+
+        val_cnt = int(np.sum(val_c))
+        oos_hit: Optional[float] = None
+        if val_cnt > 0 and arch in {"BULLISH_EXPANSION_CLUSTER", "BEARISH_EXPANSION_CLUSTER"}:
+            if arch == "BULLISH_EXPANSION_CLUSTER":
+                hits = int(np.sum(fwd_atr[val_c] > 0.15))
+            else:
+                hits = int(np.sum(fwd_atr[val_c] < -0.15))
+            oos_hit = round(hits / val_cnt * 100.0, 1)
+
+        profiles[cid] = LatentClusterProfile(
+            cluster_id=cid,
+            archetype=arch,
+            train_count=tr_cnt,
+            mean_fwd_atr=round(mean_fwd, 2),
+            median_mfe_up_atr=round(med_up, 2),
+            median_mfe_down_atr=round(med_dn, 2),
+            chop_rate=round(chop_r, 2),
+            oos_samples=val_cnt,
+            oos_hit_rate=oos_hit,
+        )
+
+    active_cid = int(all_labels[-1])
+    active_prob = float(all_probs[-1, active_cid])
+    active_prof = profiles.get(active_cid)
+
