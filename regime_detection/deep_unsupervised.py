@@ -294,3 +294,51 @@ def run_deep_unsupervised(
     active_prob = float(all_probs[-1, active_cid])
     active_prof = profiles.get(active_cid)
 
+    if active_prof:
+        arch_now = active_prof.archetype
+        chop_now = active_prof.chop_rate
+        oos_hr = active_prof.oos_hit_rate
+        oos_n = active_prof.oos_samples
+        mfe_now = (
+            active_prof.median_mfe_up_atr
+            if arch_now == "BULLISH_EXPANSION_CLUSTER"
+            else active_prof.median_mfe_down_atr
+            if arch_now == "BEARISH_EXPANSION_CLUSTER"
+            else max(0.9, min(active_prof.median_mfe_up_atr, active_prof.median_mfe_down_atr))
+        )
+        edge_ok = bool(oos_hr is not None and oos_n >= 4 and oos_hr >= 56.0)
+    else:
+        arch_now = "TRANSITION_VOLATILITY_CLUSTER"
+        chop_now = 0.5
+        oos_hr = None
+        oos_n = 0
+        mfe_now = 1.3
+        edge_ok = False
+
+    summary = (
+        f"TCN-VAE + BayesianGMM Cluster #{active_cid} ({arch_now.replace('_', ' ')}, p={active_prob:.0%}): "
+        f"chop={chop_now:.0%}, MFE={mfe_now:.2f} ATR"
+        + (f", OOS hit={oos_hr}% ({oos_n} bars)" if oos_hr is not None else "")
+        + (" [NOVELTY SHIFT]" if is_novel else "")
+    )
+
+    return DeepUnsupervisedOutput(
+        timeframe=timeframe.value,
+        latent_dim=8,
+        n_clusters=len(profiles),
+        active_cluster=active_cid,
+        cluster_archetype=arch_now,
+        cluster_posterior_prob=round(active_prob, 3),
+        latent_vector=[round(float(v), 3) for v in Z_all[-1]],
+        vae_recon_mse=round(curr_mse, 4),
+        vae_mse_p95=round(mse_p95, 4),
+        is_novel_regime_shift=is_novel,
+        cluster_chop_rate=round(chop_now, 2),
+        cluster_median_mfe_atr=round(float(np.clip(mfe_now, 0.85, 2.5)), 2),
+        cluster_oos_hit_rate=oos_hr,
+        cluster_oos_samples=oos_n,
+        cluster_edge_verified=edge_ok,
+        model_status="TRAINED",
+        clusters=sorted(profiles.values(), key=lambda p: p.train_count, reverse=True),
+        summary=summary,
+    )
