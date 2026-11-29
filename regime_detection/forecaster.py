@@ -217,3 +217,47 @@ def run_ml_forecaster(
     gru_val_probs = gbdt_val_probs.copy()
     gru_now_probs = gbdt_now_probs.copy()
 
+    if len(X_seq_tr) >= 30 and len(X_seq_val) >= 5:
+        torch.manual_seed(42)
+        gru_model = _TemporalGRU(X_all.shape[1])
+        opt = torch.optim.AdamW(gru_model.parameters(), lr=0.015, weight_decay=1e-3)
+        loss_fn = nn.CrossEntropyLoss()
+
+        tx = torch.from_numpy(X_seq_tr)
+        ty = torch.from_numpy(y_seq_tr)
+        gru_model.train()
+        for _ in range(35):
+            opt.zero_grad()
+            logits = gru_model(tx)
+            loss = loss_fn(logits, ty)
+            loss.backward()
+            opt.step()
+
+        gru_model.eval()
+        with torch.no_grad():
+            if len(X_seq_val) == len(X_val):
+                gru_val_probs = torch.softmax(gru_model(torch.from_numpy(X_seq_val)), dim=1).numpy()
+            now_seq = torch.from_numpy(X_all[-seq_len:].astype(np.float32)).unsqueeze(0)
+            gru_now_probs = torch.softmax(gru_model(now_seq), dim=1).numpy()[0]
+
+    # Ensemble probabilities (0=DOWN, 1=NEUTRAL, 2=UP)
+    ens_val = 0.55 * gbdt_val_probs + 0.45 * gru_val_probs
+    ens_now = 0.55 * gbdt_now_probs + 0.45 * gru_now_probs
+
+    # Out-of-sample directional precision on non-neutral calls
+    dir_hits = 0
+    dir_total = 0
+    for probs, actual in zip(ens_val, y_val):
+        p_down, _, p_up = probs
+        if p_up >= 0.48 and p_up > p_down + 0.08:
+            dir_total += 1
+            if actual == 2:
+                dir_hits += 1
+        elif p_down >= 0.48 and p_down > p_up + 0.08:
+            dir_total += 1
+            if actual == 0:
+                dir_hits += 1
+
+    oos_prec = round((dir_hits / dir_total) * 100.0, 1) if dir_total > 0 else None
+    edge_verified = bool(dir_total >= 5 and oos_prec is not None and oos_prec >= 55.0)
+
