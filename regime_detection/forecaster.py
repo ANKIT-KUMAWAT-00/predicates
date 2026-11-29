@@ -261,3 +261,49 @@ def run_ml_forecaster(
     oos_prec = round((dir_hits / dir_total) * 100.0, 1) if dir_total > 0 else None
     edge_verified = bool(dir_total >= 5 and oos_prec is not None and oos_prec >= 55.0)
 
+    p_down_now = float(ens_now[0])
+    p_neu_now = float(ens_now[1])
+    p_up_now = float(ens_now[2])
+
+    if p_up_now >= 0.48 and p_up_now > p_down_now + 0.08:
+        bias: Literal["BULLISH", "BEARISH", "NEUTRAL"] = "BULLISH"
+    elif p_down_now >= 0.48 and p_down_now > p_up_now + 0.08:
+        bias = "BEARISH"
+    else:
+        bias = "NEUTRAL"
+
+    # Top current standardized drivers
+    curr_z = X_all[-1]
+    top_idx = np.argsort(np.abs(curr_z))[::-1][:3]
+    drivers = [f"{feat_names[idx]}={curr_z[idx]:+.2f}σ" for idx in top_idx]
+
+    status: Literal["TRAINED", "WARMUP", "UNVERIFIED_EDGE"] = (
+        "TRAINED" if edge_verified else "UNVERIFIED_EDGE"
+    )
+    summary = (
+        f"GBDT+GRU {horizon}-bar forecast: UP={p_up_now:.0%}, DOWN={p_down_now:.0%}, NEUTRAL={p_neu_now:.0%}. "
+        + (
+            f"OOS precision={oos_prec}% ({dir_total} signals) — edge verified."
+            if edge_verified
+            else f"OOS precision={oos_prec if oos_prec is not None else 'N/A'}% ({dir_total} signals) — edge unverified, caution advised."
+        )
+    )
+
+    return MLForecastOutput(
+        timeframe=timeframe.value,
+        horizon_bars=horizon,
+        prob_up=round(p_up_now, 3),
+        prob_down=round(p_down_now, 3),
+        prob_neutral=round(p_neu_now, 3),
+        ml_bias=bias,
+        gbdt_prob_up=round(float(gbdt_now_probs[2]), 3),
+        gbdt_prob_down=round(float(gbdt_now_probs[0]), 3),
+        gru_prob_up=round(float(gru_now_probs[2]), 3),
+        gru_prob_down=round(float(gru_now_probs[0]), 3),
+        oos_directional_precision=oos_prec,
+        oos_directional_signals=dir_total,
+        edge_verified=edge_verified,
+        model_status=status,
+        summary=summary,
+        top_drivers=drivers,
+    )
