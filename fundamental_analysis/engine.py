@@ -227,3 +227,63 @@ _CALENDAR_LAST_FETCH_TS: float = 0.0
 _CALENDAR_COOLDOWN_UNTIL: float = 0.0
 
 
+async def _fetch_calendar(client: httpx.AsyncClient) -> tuple[List[EconomicEvent], bool, str]:
+    global _CALENDAR_CACHE, _CALENDAR_LAST_FETCH_TS, _CALENDAR_COOLDOWN_UNTIL
+    now_utc = datetime.now(timezone.utc)
+    now_ts = now_utc.timestamp()
+
+    # Respect 10-minute cache/cooldown to avoid HTTP 429 from faireconomy.media
+    if _CALENDAR_CACHE and (now_ts - _CALENDAR_LAST_FETCH_TS) < 600.0:
+        near = any(
+            ev.impact == "High" and -900 <= (datetime.fromisoformat(ev.release_time_utc).timestamp() - now_ts) <= 3600
+            for ev in _CALENDAR_CACHE
+        )
+        return _CALENDAR_CACHE, near, ""
+    if now_ts < _CALENDAR_COOLDOWN_UNTIL:
+        near = any(
+            ev.impact == "High" and -900 <= (datetime.fromisoformat(ev.release_time_utc).timestamp() - now_ts) <= 3600
+            for ev in _CALENDAR_CACHE
+        )
+        return _CALENDAR_CACHE, near, "Calendar feed rate-limited; using cooldown cache."
+
+    events: List[EconomicEvent] = []
+    near_high_impact = False
+
+    try:
+        resp = await client.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json")
+        if resp.status_code == 429:
+            _CALENDAR_COOLDOWN_UNTIL = now_ts + 600.0
+            return _CALENDAR_CACHE, False, "Economic calendar rate-limited (429); retrying in 10m."
+        resp.raise_for_status()
+        raw = resp.json()
+        if not isinstance(raw, list):
+            return _CALENDAR_CACHE, False, "Unexpected economic calendar payload."
+
+        for item in raw:
+            country = str(item.get("country") or "").upper()
+            title = str(item.get("title") or "")
+            impact = str(item.get("impact") or "Low")
+            if country != "USD":
+                continue
+
+            is_gold_key = any(kw in title.lower() for kw in GOLD_MACRO_KEYWORDS)
+            if impact not in {"High", "Medium"} and not is_gold_key:
+                continue
+
+            date_raw = str(item.get("date") or "")
+            try:
+                dt = datetime.fromisoformat(date_raw)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+
+            diff_min = (dt - now_utc).total_seconds() / 60.0
+            is_upcoming = diff_min >= -15.0
+            if impact == "High" and -15.0 <= diff_min <= 60.0:
+                near_high_impact = True
+
+            actual = str(item.get("actual") or "")
+            forecast = str(item.get("forecast") or "")
+            previous = str(item.get("previous") or "")
+
