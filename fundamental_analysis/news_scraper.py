@@ -317,3 +317,55 @@ async def fetch_live_gold_news(force: bool = False) -> NewsIntelligenceOutput:
                     if len(parts[1]) <= 35:
                         title, item_source = parts[0].strip(), parts[1].strip()
 
+                age_min = max(0, int((now_utc - pub_dt).total_seconds() // 60))
+                if age_min > 2880:  # ignore stale news > 48h
+                    continue
+
+                raw_items.append(
+                    {
+                        "title": title,
+                        "source": item_source,
+                        "url": link,
+                        "desc": desc,
+                        "pub_dt": pub_dt,
+                        "age_min": age_min,
+                        "priority": (2 if is_gold_explicit else 1) * math.exp(-age_min / 360.0) + rel_hits * 0.1,
+                    }
+                )
+
+        # Deduplicate by normalized title prefix, preferring direct publisher URLs with descriptions
+        seen_map: dict[str, dict] = {}
+        raw_items.sort(key=lambda x: ("news.google.com" in x["url"], -len(x["desc"]), x["age_min"]))
+        for it in raw_items:
+            norm = re.sub(r"[^a-z0-9 ]", "", it["title"].lower().split("|")[0])[:44].strip()
+            if norm and norm not in seen_map:
+                seen_map[norm] = it
+        deduped = list(seen_map.values())
+
+        # Prioritize direct + recent + gold-explicit stories, and scrape direct article text for top 5
+        deduped.sort(key=lambda x: x["priority"], reverse=True)
+        top_items = deduped[:12]
+
+        direct_targets = [it for it in top_items if "news.google.com" not in it["url"]][:6]
+        scraped_bodies = await asyncio.gather(
+            *(_scrape_article_body(client, it["url"]) for it in direct_targets),
+            return_exceptions=True,
+        )
+        scraped_map = {}
+        for it, body in zip(direct_targets, scraped_bodies):
+            if isinstance(body, str) and len(body) > 40:
+                scraped_map[it["url"]] = body
+
+    articles: List[NewsArticle] = []
+    weighted_sum = 0.0
+    weight_total = 0.0
+
+    for it in top_items:
+        scraped_txt = scraped_map.get(it["url"])
+        summary_txt = scraped_txt or it["desc"] or it["title"]
+        if summary_txt.lower() == it["title"].lower() and it["desc"]:
+            summary_txt = it["desc"]
+
+        impact, score, drivers, effect = classify_news_impact(it["title"], summary_txt)
+        is_breaking = it["age_min"] <= 150
+
