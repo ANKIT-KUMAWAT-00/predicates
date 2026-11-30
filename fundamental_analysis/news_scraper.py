@@ -46,3 +46,61 @@ RELEVANCE_TERMS = (
     "safe haven",
 )
 
+NOISE_TERMS = (
+    "scam",
+    "jewelry",
+    "jewellery",
+    "engagement ring",
+    "necklace",
+    "bracelet",
+    "minecraft",
+    "olympic",
+    "gold medal",
+    "iphone",
+)
+
+BEARISH_GOLD_PATTERNS = [
+    (r"\b(rate hike|increase interest rates|hawkish|higher for longer|tightening)\b", 0.55, "Hawkish Fed / higher-for-longer rates raise gold opportunity cost"),
+    (r"\b(yields? (rise|rising|surge|jump|climb|higher)|higher treasury yields?)\b", 0.45, "Rising US Treasury yields pressure non-yielding gold"),
+    (r"\b(dollar (rallies|surges|strengthens|climbs|gains|rebounds)|stronger usd|dxy (rises|climbs|jumps))\b", 0.45, "Stronger US Dollar weighs on USD-denominated XAUUSD"),
+    (r"\b(hotter[- ]than[- ]expected|sticky inflation|cpi (beats|surges|accelerates)|stronger jobs)\b", 0.40, "Hot US macro data lowers Fed rate-cut odds"),
+    (r"\b(gold(?:\s+prices?)?\s+(falls|drops|retreats|slips|sinks|tumbles|surrenders|snaps\s+\S+\s+gains|declines))\b", 0.35, "Active selling pressure / pullback reported in gold"),
+    (r"\b(ceasefire|peace deal|de-escalation|risk[- ]on rally)\b", 0.30, "Reduced geopolitical risk eases safe-haven bid"),
+]
+
+BULLISH_GOLD_PATTERNS = [
+    (r"\b(rate cut|dovish|easing|pivot|pause hikes|cut interest rates)\b", 0.55, "Dovish Fed / rate-cut expectations support gold"),
+    (r"\b(yields? (fall|drop|turn lower|decline|retreat|slump)|lower treasury yields?)\b", 0.45, "Falling Treasury yields reduce opportunity cost of holding gold"),
+    (r"\b(dollar (falls|drops|weakens|slides|loses momentum|retreats)|weaker usd|dxy (falls|drops))\b", 0.45, "Weaker US Dollar lifts XAUUSD purchasing demand"),
+    (r"\b(central bank\S*\s+.*(buys|buying|reserves|accumulation|purchase)|china buys .* gold)\b", 0.45, "Central bank gold accumulation supports structural demand"),
+    (r"\b(safe[- ]haven|geopolitical (risk|tension|conflict|escalation)|war|tariff shock)\b", 0.45, "Safe-haven inflows on geopolitical or macro uncertainty"),
+    (r"\b(softer[- ]than[- ]expected|cooling inflation|weak jobs|recession fears|stagflation)\b", 0.40, "Softer US growth/inflation boosts Fed easing expectations"),
+    (r"\b(gold(?:\s+prices?)?\s+(rallies|surges|jumps|climbs|rebounds|hits record|gains|rise|reclaim))\b", 0.35, "Active bullish momentum reported in gold"),
+]
+
+ANTI_BOT_MARKERS = (
+    "captcha",
+    "verify you are human",
+    "cloudflare",
+    "access denied",
+    "enable javascript",
+    "robot check",
+)
+
+
+class NewsArticle(BaseModel):
+    title: str
+    source: str
+    url: str
+    published_utc: str
+    published_ist: str
+    age_minutes: int
+    is_breaking: bool
+    extracted_summary: str
+    scraped_full_article: bool = False
+    impact: Literal["BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "MIXED_VOLATILITY", "NEUTRAL"]
+    impact_score: float = Field(..., ge=-1.0, le=1.0)
+    causal_drivers: List[str] = Field(default_factory=list)
+    expected_market_effect: str
+
+
