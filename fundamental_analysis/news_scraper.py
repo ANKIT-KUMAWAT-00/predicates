@@ -196,3 +196,57 @@ async def _scrape_article_body(client: httpx.AsyncClient, url: str) -> Optional[
         return None
 
 
+def classify_news_impact(title: str, body: str) -> tuple[
+    Literal["BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "MIXED_VOLATILITY", "NEUTRAL"],
+    float,
+    List[str],
+    str,
+]:
+    text = f"{title}. {body}".lower()
+    bull_score = 0.0
+    bear_score = 0.0
+    bull_drivers: List[str] = []
+    bear_drivers: List[str] = []
+
+    for pat, wt, reason in BULLISH_GOLD_PATTERNS:
+        if re.search(pat, text):
+            bull_score += wt
+            if reason not in bull_drivers:
+                bull_drivers.append(reason)
+
+    for pat, wt, reason in BEARISH_GOLD_PATTERNS:
+        if re.search(pat, text):
+            bear_score += wt
+            if reason not in bear_drivers:
+                bear_drivers.append(reason)
+
+    net = max(-1.0, min(1.0, bull_score - bear_score))
+
+    if bull_score >= 0.35 and bear_score >= 0.35 and abs(net) < 0.25:
+        impact: Literal["BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "MIXED_VOLATILITY", "NEUTRAL"] = "MIXED_VOLATILITY"
+        drivers = (bear_drivers[:2] + bull_drivers[:2])[:3]
+        effect = "Conflicting bullish and bearish macro drivers; expect elevated two-way XAUUSD volatility."
+    elif net >= 0.20:
+        impact = "BULLISH_FOR_GOLD"
+        drivers = bull_drivers[:3]
+        effect = bull_drivers[0] if bull_drivers else "Bullish macro/safe-haven catalyst for XAUUSD."
+    elif net <= -0.20:
+        impact = "BEARISH_FOR_GOLD"
+        drivers = bear_drivers[:3]
+        effect = bear_drivers[0] if bear_drivers else "Bearish yield/USD/Fed catalyst weighing on XAUUSD."
+    elif any(k in text for k in ("fed", "fomc", "cpi", "nfp", "nonfarm", "pce", "powell")):
+        impact = "MIXED_VOLATILITY"
+        drivers = (bear_drivers + bull_drivers)[:3]
+        effect = "High-importance US macro catalyst in focus; directional move depends on tone/actuals."
+    else:
+        impact = "NEUTRAL"
+        drivers = []
+        effect = "Background market coverage with limited immediate directional catalyst."
+
+    return impact, round(net, 3), drivers, effect
+
+
+_NEWS_CACHE: Optional[NewsIntelligenceOutput] = None
+_NEWS_CACHE_TS: float = 0.0
+
+
