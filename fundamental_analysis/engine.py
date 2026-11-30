@@ -148,3 +148,41 @@ async def _fetch_yahoo_metric(
         )
 
 
+async def _fetch_real_yield(client: httpx.AsyncClient, settings: Settings) -> MacroMetric:
+    """Fetch 10Y TIPS Real Yield from FRED (requires working FRED CSV or FRED_API_KEY)."""
+    if settings.fred_api_key:
+        try:
+            resp = await client.get(
+                "https://api.stlouisfed.org/fred/series/observations",
+                params={
+                    "series_id": "DFII10",
+                    "api_key": settings.fred_api_key,
+                    "file_type": "json",
+                    "sort_order": "desc",
+                    "limit": 5,
+                },
+            )
+            resp.raise_for_status()
+            for obs in resp.json().get("observations", []):
+                val = obs.get("value", ".")
+                if val != ".":
+                    num = float(val)
+                    return MacroMetric(
+                        symbol="DFII10",
+                        name="US 10Y Real Yield (TIPS)",
+                        value=round(num, 3),
+                        unit="%",
+                        gold_bias="BEARISH_FOR_GOLD" if num > 1.8 else "NEUTRAL",
+                        status="VERIFIED",
+                        last_update_ist=obs.get("date"),
+                        note="Verified daily FRED DFII10 observation.",
+                    )
+        except Exception as exc:
+            return MacroMetric(
+                symbol="DFII10",
+                name="US 10Y Real Yield (TIPS)",
+                unit="%",
+                status="UNAVAILABLE",
+                note=f"FRED API error: {exc}",
+            )
+
