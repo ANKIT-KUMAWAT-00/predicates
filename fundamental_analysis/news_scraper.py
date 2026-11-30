@@ -151,3 +151,48 @@ def _clean_html_text(raw: str) -> str:
     return " ".join(txt.split())
 
 
+def _parse_pubdate(raw_date: str) -> datetime:
+    if not raw_date:
+        return datetime.now(timezone.utc)
+    try:
+        dt = email.utils.parsedate_to_datetime(raw_date)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        pass
+    try:
+        dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+async def _scrape_article_body(client: httpx.AsyncClient, url: str) -> Optional[str]:
+    """Fetch readable article paragraphs from direct public URLs (never bypasses anti-bot/CAPTCHA)."""
+    if not url or "news.google.com" in url:
+        return None
+    try:
+        resp = await client.get(url, timeout=4.5, follow_redirects=True)
+        if resp.status_code != 200:
+            return None
+        body = resp.text[:160_000]
+        lower = body.lower()
+        if any(marker in lower for marker in ANTI_BOT_MARKERS):
+            return None
+        parser = _ParagraphExtractor()
+        parser.feed(body)
+        useful = [
+            p for p in parser.paragraphs
+            if not any(junk in p.lower() for junk in ("cookie", "subscribe", "sign in", "all rights reserved", "terms of use"))
+        ]
+        if not useful:
+            return None
+        joined = " ".join(useful[:3])
+        return joined[:520] + ("..." if len(joined) > 520 else "")
+    except Exception:
+        return None
+
+
