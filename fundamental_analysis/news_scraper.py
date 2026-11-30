@@ -104,3 +104,50 @@ class NewsArticle(BaseModel):
     expected_market_effect: str
 
 
+class NewsIntelligenceOutput(BaseModel):
+    sentiment: Literal["BULLISH", "BEARISH", "MIXED", "NEUTRAL"]
+    sentiment_score: float = Field(..., ge=-1.0, le=1.0)
+    breaking_news_active: bool = False
+    breaking_focus: Optional[NewsArticle] = None
+    articles: List[NewsArticle] = Field(default_factory=list)
+    summary: str = ""
+    last_refresh_ist: str = ""
+
+
+class _ParagraphExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._in_p = False
+        self._skip = False
+        self._curr: List[str] = []
+        self.paragraphs: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "noscript", "nav", "footer", "header"}:
+            self._skip = True
+        elif t == "p" and not self._skip:
+            self._in_p = True
+            self._curr = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "noscript", "nav", "footer", "header"}:
+            self._skip = False
+        elif t == "p" and self._in_p:
+            self._in_p = False
+            txt = " ".join("".join(self._curr).split())
+            if len(txt) >= 55:
+                self.paragraphs.append(txt)
+
+    def handle_data(self, data: str) -> None:
+        if self._in_p and not self._skip:
+            self._curr.append(data)
+
+
+def _clean_html_text(raw: str) -> str:
+    txt = html.unescape(raw or "")
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    return " ".join(txt.split())
+
+
