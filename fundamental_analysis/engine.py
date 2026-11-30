@@ -92,3 +92,59 @@ class FundamentalAnalysisOutput(BaseModel):
     limitations: str = ""
 
 
+def _to_ist_str(dt: datetime) -> str:
+    return dt.astimezone(IST).strftime("%Y-%m-%d %H:%M IST")
+
+
+async def _fetch_yahoo_metric(
+    client: httpx.AsyncClient,
+    symbol: str,
+    name: str,
+    unit: str,
+    inverse_for_gold: bool = True,
+) -> MacroMetric:
+    try:
+        resp = await client.get(
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
+            params={"interval": "15m", "range": "5d"},
+        )
+        resp.raise_for_status()
+        results = resp.json().get("chart", {}).get("result") or []
+        if not results:
+            raise RuntimeError("Empty Yahoo chart response")
+        res = results[0]
+        meta = res.get("meta", {})
+        price = float(meta.get("regularMarketPrice") or 0)
+        prev_close = float(meta.get("chartPreviousClose") or price)
+        mkt_ts = int(meta.get("regularMarketTime") or datetime.now(timezone.utc).timestamp())
+        chg_pct = ((price - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
+
+        if abs(chg_pct) < 0.08:
+            bias: Literal["BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "NEUTRAL", "UNAVAILABLE"] = "NEUTRAL"
+        elif inverse_for_gold:
+            bias = "BEARISH_FOR_GOLD" if chg_pct > 0 else "BULLISH_FOR_GOLD"
+        else:
+            bias = "BULLISH_FOR_GOLD" if chg_pct > 0 else "BEARISH_FOR_GOLD"
+
+        return MacroMetric(
+            symbol=symbol,
+            name=name,
+            value=round(price, 3),
+            change_pct=round(chg_pct, 3),
+            unit=unit,
+            gold_bias=bias,
+            status="VERIFIED",
+            last_update_ist=_to_ist_str(datetime.fromtimestamp(mkt_ts, tz=timezone.utc)),
+            note="Verified live quote via Yahoo Finance.",
+        )
+    except Exception as exc:
+        return MacroMetric(
+            symbol=symbol,
+            name=name,
+            unit=unit,
+            gold_bias="UNAVAILABLE",
+            status="UNAVAILABLE",
+            note=f"Unavailable: {exc}",
+        )
+
+
