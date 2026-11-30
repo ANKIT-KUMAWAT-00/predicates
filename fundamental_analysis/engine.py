@@ -186,3 +186,44 @@ async def _fetch_real_yield(client: httpx.AsyncClient, settings: Settings) -> Ma
                 note=f"FRED API error: {exc}",
             )
 
+    try:
+        resp = await client.get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10")
+        resp.raise_for_status()
+        lines = [ln.strip() for ln in resp.text.splitlines() if ln.strip() and not ln.startswith("DATE")]
+        for ln in reversed(lines):
+            dt_str, val_str = ln.split(",", 1)
+            if val_str != ".":
+                num = float(val_str)
+                return MacroMetric(
+                    symbol="DFII10",
+                    name="US 10Y Real Yield (TIPS)",
+                    value=round(num, 3),
+                    unit="%",
+                    gold_bias="BEARISH_FOR_GOLD" if num > 1.8 else "NEUTRAL",
+                    status="VERIFIED",
+                    last_update_ist=dt_str,
+                    note="Verified FRED DFII10 CSV observation.",
+                )
+    except Exception as exc:
+        return MacroMetric(
+            symbol="DFII10",
+            name="US 10Y Real Yield (TIPS)",
+            unit="%",
+            status="UNAVAILABLE",
+            note=f"Real yield unavailable ({exc}). Set FRED_API_KEY in .env for reliable FRED access.",
+        )
+
+    return MacroMetric(
+        symbol="DFII10",
+        name="US 10Y Real Yield (TIPS)",
+        unit="%",
+        status="UNAVAILABLE",
+        note="No valid DFII10 observations returned.",
+    )
+
+
+_CALENDAR_CACHE: List[EconomicEvent] = []
+_CALENDAR_LAST_FETCH_TS: float = 0.0
+_CALENDAR_COOLDOWN_UNTIL: float = 0.0
+
+
