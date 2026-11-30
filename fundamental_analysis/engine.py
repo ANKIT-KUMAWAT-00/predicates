@@ -337,3 +337,49 @@ async def _fetch_fed_rss(client: httpx.AsyncClient) -> List[FedHeadline]:
         return []
 
 
+async def fetch_fundamentals(settings: Settings) -> FundamentalAnalysisOutput:
+    now_ist = _to_ist_str(datetime.now(timezone.utc))
+    async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "Mozilla/5.0"}) as client:
+        dxy = await _fetch_yahoo_metric(client, "DX-Y.NYB", "US Dollar Index (DXY)", "pts", inverse_for_gold=True)
+        us10y = await _fetch_yahoo_metric(client, "^TNX", "US 10Y Treasury Yield", "%", inverse_for_gold=True)
+        real_yield = await _fetch_real_yield(client, settings)
+        events, near_news, cal_err = await _fetch_calendar(client)
+        fed = await _fetch_fed_rss(client)
+    news = await fetch_live_gold_news(force=False)
+    speeches = await fetch_us_speeches(force=False)
+
+    biases = [m.gold_bias for m in (dxy, us10y) if m.status == "VERIFIED"]
+    if news.sentiment in {"BULLISH", "BEARISH"} and abs(news.sentiment_score) >= 0.20:
+        biases.append("BULLISH_FOR_GOLD" if news.sentiment == "BULLISH" else "BEARISH_FOR_GOLD")
+    if speeches.overall_tone == "HAWKISH" and speeches.tone_score <= -0.25:
+        biases.append("BEARISH_FOR_GOLD")
+    elif speeches.overall_tone == "DOVISH" and speeches.tone_score >= 0.25:
+        biases.append("BULLISH_FOR_GOLD")
+    if not biases:
+        macro_bias: Literal["BULLISH", "BEARISH", "MIXED", "UNAVAILABLE"] = "UNAVAILABLE"
+    elif all(b == "BULLISH_FOR_GOLD" for b in biases):
+        macro_bias = "BULLISH"
+    elif all(b == "BEARISH_FOR_GOLD" for b in biases):
+        macro_bias = "BEARISH"
+    else:
+        macro_bias = "MIXED"
+
+    notes = []
+    if real_yield.status == "UNAVAILABLE":
+        notes.append(real_yield.note)
+    if cal_err:
+        notes.append(cal_err)
+
+    return FundamentalAnalysisOutput(
+        dxy=dxy,
+        us10y_nominal=us10y,
+        us10y_real_yield=real_yield,
+        macro_bias_for_gold=macro_bias,
+        high_impact_news_within_60m=near_news,
+        upcoming_events=events,
+        fed_announcements=fed,
+        news=news,
+        speeches=speeches,
+        last_refresh_ist=now_ist,
+        limitations=" ".join(notes),
+    )
