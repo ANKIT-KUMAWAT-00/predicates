@@ -287,3 +287,53 @@ async def _fetch_calendar(client: httpx.AsyncClient) -> tuple[List[EconomicEvent
             forecast = str(item.get("forecast") or "")
             previous = str(item.get("previous") or "")
 
+            expected_impact: Literal[
+                "BULLISH_POTENTIAL", "BEARISH_POTENTIAL", "VOLATILITY_RISK", "NEUTRAL"
+            ] = "VOLATILITY_RISK" if impact == "High" else "NEUTRAL"
+            reaction_note = "Pending release."
+            if actual:
+                reaction_note = f"Released actual={actual} vs forecast={forecast or 'N/A'} (prev={previous or 'N/A'})."
+
+            events.append(
+                EconomicEvent(
+                    title=title,
+                    country=country,
+                    impact=impact,
+                    release_time_utc=dt.astimezone(timezone.utc).isoformat(),
+                    release_time_ist=_to_ist_str(dt),
+                    is_upcoming=is_upcoming,
+                    previous=previous,
+                    forecast=forecast,
+                    actual=actual,
+                    expected_gold_impact=expected_impact,
+                    actual_reaction_note=reaction_note,
+                    data_status="VERIFIED",
+                )
+            )
+
+        events.sort(key=lambda e: e.release_time_utc)
+        _CALENDAR_CACHE = events[:20]
+        _CALENDAR_LAST_FETCH_TS = now_ts
+        return _CALENDAR_CACHE, near_high_impact, ""
+    except Exception as exc:
+        _CALENDAR_COOLDOWN_UNTIL = now_ts + 300.0
+        return _CALENDAR_CACHE, False, f"Economic calendar unavailable ({exc})."
+
+
+async def _fetch_fed_rss(client: httpx.AsyncClient) -> List[FedHeadline]:
+    try:
+        resp = await client.get("https://www.federalreserve.gov/feeds/press_monetary.xml")
+        resp.raise_for_status()
+        root = ET.fromstring(resp.text)
+        headlines: List[FedHeadline] = []
+        for item in root.findall("./channel/item")[:5]:
+            title = (item.findtext("title") or "").strip()
+            pub = (item.findtext("pubDate") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            if title:
+                headlines.append(FedHeadline(title=title, published_ist=pub, link=link))
+        return headlines
+    except Exception:
+        return []
+
+
