@@ -250,3 +250,70 @@ _NEWS_CACHE: Optional[NewsIntelligenceOutput] = None
 _NEWS_CACHE_TS: float = 0.0
 
 
+async def fetch_live_gold_news(force: bool = False) -> NewsIntelligenceOutput:
+    global _NEWS_CACHE, _NEWS_CACHE_TS
+    now_utc = datetime.now(timezone.utc)
+    now_ts = now_utc.timestamp()
+
+    if not force and _NEWS_CACHE is not None and (now_ts - _NEWS_CACHE_TS) < 120.0:
+        return _NEWS_CACHE
+
+    feeds = [
+        ("FXStreet", "https://www.fxstreet.com/rss/news"),
+        (
+            "Google News (Gold/Fed)",
+            "https://news.google.com/rss/search?q=gold+price+OR+XAUUSD+OR+Federal+Reserve+when:1d&hl=en-US&gl=US&ceid=US:en",
+        ),
+        (
+            "Google News (US Macro)",
+            "https://news.google.com/rss/search?q=US+CPI+OR+FOMC+OR+Treasury+yields+OR+dollar+index+when:1d&hl=en-US&gl=US&ceid=US:en",
+        ),
+        (
+            "Yahoo Finance",
+            "https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC=F,DX-Y.NYB,%5ETNX&region=US&lang=en-US",
+        ),
+        ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_monetary.xml"),
+    ]
+
+    raw_items: List[dict] = []
+    async with httpx.AsyncClient(
+        timeout=8.0,
+        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+    ) as client:
+        responses = await asyncio.gather(
+            *(client.get(url) for _, url in feeds),
+            return_exceptions=True,
+        )
+
+        for (src_label, _), resp in zip(feeds, responses):
+            if isinstance(resp, Exception) or resp.status_code != 200:
+                continue
+            try:
+                root = ET.fromstring(resp.text)
+            except Exception:
+                continue
+
+            for item in root.findall(".//item")[:20]:
+                title = _clean_html_text(item.findtext("title") or "")
+                link = (item.findtext("link") or "").strip()
+                desc = _clean_html_text(item.findtext("description") or "")
+                pub_dt = _parse_pubdate(item.findtext("pubDate") or "")
+                if not title:
+                    continue
+
+                combined_lc = f"{title} {desc}".lower()
+                if any(noise in combined_lc for noise in NOISE_TERMS):
+                    continue
+
+                rel_hits = sum(1 for term in RELEVANCE_TERMS if term in combined_lc)
+                is_gold_explicit = any(g in combined_lc for g in ("gold", "xau", "bullion"))
+                if rel_hits == 0:
+                    continue
+
+                # Extract real publisher if Google News formatted "Headline - Publisher"
+                item_source = src_label
+                if src_label.startswith("Google News") and " - " in title:
+                    parts = title.rsplit(" - ", 1)
+                    if len(parts[1]) <= 35:
+                        title, item_source = parts[0].strip(), parts[1].strip()
+
