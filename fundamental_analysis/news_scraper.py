@@ -369,3 +369,60 @@ async def fetch_live_gold_news(force: bool = False) -> NewsIntelligenceOutput:
         impact, score, drivers, effect = classify_news_impact(it["title"], summary_txt)
         is_breaking = it["age_min"] <= 150
 
+        # Recency + gold-relevance weight for aggregate news bias
+        gold_mult = 1.6 if any(g in it["title"].lower() for g in ("gold", "xau")) else 0.9
+        recency_w = math.exp(-it["age_min"] / 300.0) * gold_mult
+        if abs(score) > 0:
+            weighted_sum += score * recency_w
+            weight_total += recency_w
+
+        articles.append(
+            NewsArticle(
+                title=it["title"],
+                source=it["source"],
+                url=it["url"],
+                published_utc=it["pub_dt"].isoformat(),
+                published_ist=it["pub_dt"].astimezone(IST).strftime("%Y-%m-%d %H:%M IST"),
+                age_minutes=it["age_min"],
+                is_breaking=is_breaking,
+                extracted_summary=summary_txt[:420] + ("..." if len(summary_txt) > 420 else ""),
+                scraped_full_article=bool(scraped_txt),
+                impact=impact,
+                impact_score=score,
+                causal_drivers=drivers,
+                expected_market_effect=effect,
+            )
+        )
+
+    articles.sort(key=lambda a: a.age_minutes)
+    agg_score = max(-1.0, min(1.0, weighted_sum / weight_total)) if weight_total > 0 else 0.0
+
+    if agg_score >= 0.18:
+        sentiment: Literal["BULLISH", "BEARISH", "MIXED", "NEUTRAL"] = "BULLISH"
+    elif agg_score <= -0.18:
+        sentiment = "BEARISH"
+    elif any(a.impact in {"BULLISH_FOR_GOLD", "BEARISH_FOR_GOLD", "MIXED_VOLATILITY"} for a in articles[:5]):
+        sentiment = "MIXED"
+    else:
+        sentiment = "NEUTRAL"
+
+    breaking_candidates = [a for a in articles if a.is_breaking and a.impact != "NEUTRAL"]
+    breaking_focus = breaking_candidates[0] if breaking_candidates else (articles[0] if articles else None)
+
+    summary_str = (
+        f"News sentiment is {sentiment} ({agg_score:+.2f}) across {len(articles)} recent Gold/Macro articles. "
+        + (f"Top focus ({breaking_focus.age_minutes}m ago): {breaking_focus.title} — {breaking_focus.expected_market_effect}" if breaking_focus else "No recent breaking gold news found.")
+    )
+
+    out = NewsIntelligenceOutput(
+        sentiment=sentiment,
+        sentiment_score=round(agg_score, 3),
+        breaking_news_active=len(breaking_candidates) > 0,
+        breaking_focus=breaking_focus,
+        articles=articles,
+        summary=summary_str,
+        last_refresh_ist=now_utc.astimezone(IST).strftime("%Y-%m-%d %H:%M IST"),
+    )
+    _NEWS_CACHE = out
+    _NEWS_CACHE_TS = now_ts
+    return out
