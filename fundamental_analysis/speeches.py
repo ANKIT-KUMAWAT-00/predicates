@@ -92,3 +92,49 @@ class USSpeechesOutput(BaseModel):
     last_refresh_ist: str = ""
 
 
+class _FedParagraphParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._in_p = False
+        self._skip = False
+        self._buf: List[str] = []
+        self.paragraphs: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "nav", "header", "footer"}:
+            self._skip = True
+        elif t == "p" and not self._skip:
+            self._in_p = True
+            self._buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "nav", "header", "footer"}:
+            self._skip = False
+        elif t == "p" and self._in_p:
+            self._in_p = False
+            txt = " ".join("".join(self._buf).split())
+            if len(txt) >= 65 and "official websites use .gov" not in txt.lower() and "secure .gov websites" not in txt.lower():
+                self.paragraphs.append(txt)
+
+    def handle_data(self, data: str) -> None:
+        if self._in_p and not self._skip:
+            self._buf.append(data)
+
+
+def _clean(raw: str) -> str:
+    txt = html.unescape(raw or "")
+    return " ".join(re.sub(r"<[^>]+>", " ", txt).split())
+
+
+def _parse_dt(raw: str) -> datetime:
+    if not raw:
+        return datetime.now(timezone.utc)
+    try:
+        dt = email.utils.parsedate_to_datetime(raw)
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
