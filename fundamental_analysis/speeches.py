@@ -194,3 +194,24 @@ def classify_speech_tone(title: str, body: str) -> tuple[
     )
 
 
+async def _scrape_fed_speech(client: httpx.AsyncClient, url: str) -> Optional[str]:
+    if not url or "federalreserve.gov" not in url:
+        return None
+    try:
+        resp = await client.get(url, timeout=5.0, follow_redirects=True)
+        if resp.status_code != 200:
+            return None
+        parser = _FedParagraphParser()
+        parser.feed(resp.text[:180_000])
+        if not parser.paragraphs:
+            return None
+        joined = " ".join(parser.paragraphs[:4])
+        return joined[:520] + ("..." if len(joined) > 520 else "")
+    except Exception:
+        return None
+
+
+_SPEECH_CACHE: Optional[USSpeechesOutput] = None
+_SPEECH_CACHE_TS: float = 0.0
+
+
