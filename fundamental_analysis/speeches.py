@@ -138,3 +138,59 @@ def _parse_dt(raw: str) -> datetime:
         return datetime.now(timezone.utc)
 
 
+def classify_speech_tone(title: str, body: str) -> tuple[
+    Literal["HAWKISH", "DOVISH", "MIXED_VOLATILITY", "NEUTRAL"],
+    Literal["BEARISH_FOR_GOLD", "BULLISH_FOR_GOLD", "MIXED_VOLATILITY", "NEUTRAL"],
+    float,
+    str,
+]:
+    text = f"{title}. {body}".lower()
+    hawk = 0.0
+    dove = 0.0
+    hawk_reasons: List[str] = []
+    dove_reasons: List[str] = []
+
+    for pat, wt, msg in HAWKISH_PATTERNS:
+        if re.search(pat, text):
+            hawk += wt
+            if msg not in hawk_reasons:
+                hawk_reasons.append(msg)
+
+    for pat, wt, msg in DOVISH_PATTERNS:
+        if re.search(pat, text):
+            dove += wt
+            if msg not in dove_reasons:
+                dove_reasons.append(msg)
+
+    # Net impact on gold (+ bullish/dovish, - bearish/hawkish)
+    net = max(-1.0, min(1.0, dove - hawk))
+
+    if hawk >= 0.35 and dove >= 0.35:
+        return (
+            "MIXED_VOLATILITY",
+            "MIXED_VOLATILITY",
+            round(net, 3),
+            "Conflicting hawkish Fed vs dovish/tariff US policy remarks — high two-way XAUUSD volatility risk.",
+        )
+    if net <= -0.25:
+        return (
+            "HAWKISH",
+            "BEARISH_FOR_GOLD",
+            round(net, 3),
+            hawk_reasons[0] if hawk_reasons else "Hawkish US/Fed policy tone weighs on XAUUSD.",
+        )
+    if net >= 0.25:
+        return (
+            "DOVISH",
+            "BULLISH_FOR_GOLD",
+            round(net, 3),
+            dove_reasons[0] if dove_reasons else "Dovish / uncertainty US policy tone supports XAUUSD.",
+        )
+    return (
+        "NEUTRAL",
+        "NEUTRAL",
+        0.0,
+        "Regulatory or general remarks with limited immediate monetary rate signal.",
+    )
+
+
