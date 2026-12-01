@@ -326,3 +326,53 @@ async def fetch_us_speeches(force: bool = False) -> USSpeechesOutput:
             score_sum += score * w
             wt_sum += w
 
+        speeches.append(
+            SpeechItem(
+                title=it["title"],
+                speaker_or_source=it["speaker"],
+                category=it["category"],
+                url=it["url"],
+                published_ist=it["pub_dt"].astimezone(IST).strftime("%Y-%m-%d %H:%M IST"),
+                age_hours=round(it["age_hrs"], 1),
+                is_recent=is_recent,
+                policy_tone=tone,
+                gold_impact=impact,
+                impact_score=score,
+                excerpt=body[:400] + ("..." if len(body) > 400 else ""),
+                scraped_transcript=it["url"] in scraped_map,
+                expected_market_effect=effect,
+            )
+        )
+
+    agg_score = max(-1.0, min(1.0, score_sum / wt_sum)) if wt_sum > 0 else 0.0
+    if mixed_recent and abs(agg_score) < 0.25:
+        overall: Literal["HAWKISH", "DOVISH", "MIXED_VOLATILITY", "NEUTRAL"] = "MIXED_VOLATILITY"
+    elif agg_score <= -0.20:
+        overall = "HAWKISH"
+    elif agg_score >= 0.20:
+        overall = "DOVISH"
+    elif any(s.is_recent and s.policy_tone != "NEUTRAL" for s in speeches):
+        overall = "MIXED_VOLATILITY"
+    else:
+        overall = "NEUTRAL"
+
+    recent_policy = [s for s in speeches if s.is_recent and s.policy_tone != "NEUTRAL"]
+    top_sp = recent_policy[0] if recent_policy else (speeches[0] if speeches else None)
+
+    summary = (
+        f"US/Fed speech tone: {overall} ({agg_score:+.2f}). "
+        + (f"Focus: {top_sp.title} ({top_sp.speaker_or_source}, {top_sp.age_hours}h ago) — {top_sp.expected_market_effect}" if top_sp else "No recent policy speeches.")
+    )
+
+    out = USSpeechesOutput(
+        overall_tone=overall,
+        tone_score=round(agg_score, 3),
+        recent_speech_active=len(recent_policy) > 0,
+        top_speech=top_sp,
+        speeches=speeches,
+        summary=summary,
+        last_refresh_ist=now_utc.astimezone(IST).strftime("%Y-%m-%d %H:%M IST"),
+    )
+    _SPEECH_CACHE = out
+    _SPEECH_CACHE_TS = now_ts
+    return out
