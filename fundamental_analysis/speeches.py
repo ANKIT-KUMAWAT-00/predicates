@@ -53,3 +53,42 @@ POLICY_TERMS = (
     "gold",
 )
 
+HAWKISH_PATTERNS = [
+    (r"\b(raise interest rates|raise rates|rate hike|hike rates|tighten|hawkish|higher for longer|restrictive)\b", 0.55, "Hawkish rate/policy stance favors higher USD & yields (bearish gold)"),
+    (r"\b(inflation remains (elevated|high|sticky)|upside risk to inflation|fight inflation|price stability)\b", 0.35, "Inflation vigilance delays easing (bearish gold)"),
+    (r"\b(strong(er)? dollar|defend the dollar)\b", 0.35, "Pro-USD remarks weigh on XAUUSD"),
+]
+
+DOVISH_PATTERNS = [
+    (r"\b(cut interest rates|lower(ing)? (interest )?rates|rate cut|dovish|easing|accommodative|insists on lowering)\b", 0.55, "Dovish / rate-cut pressure supports non-yielding gold"),
+    (r"\b(downside risk to (employment|jobs|growth)|cooling labor|slowing economy)\b", 0.35, "Growth/labor concern supports Fed easing (bullish gold)"),
+    (r"\b(tariff|trade war|geopolitical|uncertainty|weaker dollar)\b", 0.30, "Tariff/policy uncertainty drives safe-haven gold demand"),
+]
+
+
+class SpeechItem(BaseModel):
+    title: str
+    speaker_or_source: str
+    category: Literal["FED_SPEECH", "FED_TESTIMONY", "US_POLICY_REMARKS"]
+    url: str
+    published_ist: str
+    age_hours: float
+    is_recent: bool
+    policy_tone: Literal["HAWKISH", "DOVISH", "MIXED_VOLATILITY", "NEUTRAL"]
+    gold_impact: Literal["BEARISH_FOR_GOLD", "BULLISH_FOR_GOLD", "MIXED_VOLATILITY", "NEUTRAL"]
+    impact_score: float = Field(..., ge=-1.0, le=1.0)
+    excerpt: str
+    scraped_transcript: bool = False
+    expected_market_effect: str
+
+
+class USSpeechesOutput(BaseModel):
+    overall_tone: Literal["HAWKISH", "DOVISH", "MIXED_VOLATILITY", "NEUTRAL"]
+    tone_score: float = Field(..., ge=-1.0, le=1.0)
+    recent_speech_active: bool = False
+    top_speech: Optional[SpeechItem] = None
+    speeches: List[SpeechItem] = Field(default_factory=list)
+    summary: str = ""
+    last_refresh_ist: str = ""
+
+
