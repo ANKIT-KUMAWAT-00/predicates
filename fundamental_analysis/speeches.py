@@ -215,3 +215,73 @@ _SPEECH_CACHE: Optional[USSpeechesOutput] = None
 _SPEECH_CACHE_TS: float = 0.0
 
 
+async def fetch_us_speeches(force: bool = False) -> USSpeechesOutput:
+    global _SPEECH_CACHE, _SPEECH_CACHE_TS
+    now_utc = datetime.now(timezone.utc)
+    now_ts = now_utc.timestamp()
+
+    if not force and _SPEECH_CACHE is not None and (now_ts - _SPEECH_CACHE_TS) < 180.0:
+        return _SPEECH_CACHE
+
+    sources = [
+        ("FED_SPEECH", "https://www.federalreserve.gov/feeds/speeches.xml"),
+        ("FED_TESTIMONY", "https://www.federalreserve.gov/feeds/testimony.xml"),
+        (
+            "US_POLICY_REMARKS",
+            "https://news.google.com/rss/search?q=(%22Powell%22+OR+%22Warsh%22+OR+%22Fed+Governor%22+OR+%22FOMC%22+OR+%22Treasury+Secretary%22+OR+%22Federal+Reserve%22)+(speaks+OR+speech+OR+remarks+OR+says+OR+warns+OR+testimony+OR+rates+OR+inflation+OR+tariff)+when:2d&hl=en-US&gl=US&ceid=US:en",
+        ),
+    ]
+
+    raw_items: List[dict] = []
+    async with httpx.AsyncClient(
+        timeout=8.0,
+        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+    ) as client:
+        resps = await asyncio.gather(*(client.get(u) for _, u in sources), return_exceptions=True)
+
+        for (cat, _), resp in zip(sources, resps):
+            if isinstance(resp, Exception) or resp.status_code != 200:
+                continue
+            try:
+                root = ET.fromstring(resp.text)
+            except Exception:
+                continue
+
+            for item in root.findall(".//item")[:15]:
+                title = _clean(item.findtext("title") or "")
+                link = (item.findtext("link") or "").strip()
+                desc = _clean(item.findtext("description") or "")
+                pub_dt = _parse_dt(item.findtext("pubDate") or "")
+                if not title:
+                    continue
+
+                lc = f"{title} {desc}".lower()
+                if any(noise in lc for noise in SPEECH_NOISE_TERMS):
+                    continue
+                if cat == "US_POLICY_REMARKS" and not any(t in lc for t in POLICY_TERMS):
+                    continue
+
+                speaker = "Federal Reserve"
+                if cat in {"FED_SPEECH", "FED_TESTIMONY"} and "," in title:
+                    speaker = title.split(",", 1)[0].strip()
+                elif cat == "US_POLICY_REMARKS" and " - " in title:
+                    parts = title.rsplit(" - ", 1)
+                    if len(parts[1]) <= 35:
+                        title, speaker = parts[0].strip(), parts[1].strip()
+
+                age_hrs = max(0.0, (now_utc - pub_dt).total_seconds() / 3600.0)
+                if cat == "US_POLICY_REMARKS" and age_hrs > 48.0:
+                    continue
+
+                raw_items.append(
+                    {
+                        "title": title,
+                        "speaker": speaker,
+                        "category": cat,
+                        "url": link,
+                        "desc": desc,
+                        "pub_dt": pub_dt,
+                        "age_hrs": age_hrs,
+                    }
+                )
+
