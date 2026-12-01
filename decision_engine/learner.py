@@ -134,3 +134,42 @@ async def evaluate_and_learn(
             resolved_status: Optional[str] = None
             resolved_ts: Optional[int] = None
 
+            for _, bar in later.head(20).iterrows():
+                bh, bl, bt = float(bar["high"]), float(bar["low"]), int(bar["time"])
+                if row.side == "BUY":
+                    mfe = max(mfe, (bh - row.entry_price) / atr_sig)
+                    mae = max(mae, (row.entry_price - bl) / atr_sig)
+                    if bl <= row.sl:
+                        resolved_status, resolved_ts = "LOSS", bt
+                        break
+                    if bh >= row.tp:
+                        resolved_status, resolved_ts = "WIN", bt
+                        break
+                else:
+                    mfe = max(mfe, (row.entry_price - bl) / atr_sig)
+                    mae = max(mae, (bh - row.entry_price) / atr_sig)
+                    if bh >= row.sl:
+                        resolved_status, resolved_ts = "LOSS", bt
+                        break
+                    if bl <= row.tp:
+                        resolved_status, resolved_ts = "WIN", bt
+                        break
+
+            if resolved_status is None and len(later) >= 16:
+                last_c = float(later.iloc[15]["close"])
+                pnl_dir = (last_c - row.entry_price) if row.side == "BUY" else (row.entry_price - last_c)
+                resolved_status = "WIN" if pnl_dir > 0 else "TIMEOUT"
+                resolved_ts = int(later.iloc[15]["time"])
+
+            if resolved_status and resolved_ts is not None:
+                await storage.resolve_signal(row.id, resolved_status, mfe, mae, resolved_ts)
+
+        resolved_rows = await storage.load_signals(provider, symbol, timeframe.value, limit=150)
+        for r in resolved_rows:
+            if r.status != "PENDING":
+                try:
+                    fv = json.loads(r.features_json)
+                    db_lessons.append((r.side, fv, r.status, r.mfe_atr, r.mae_atr, r.entry_time))
+                except Exception:
+                    pass
+
