@@ -87,3 +87,50 @@ def build_setup_feature_vector(
     ]
 
 
+async def evaluate_and_learn(
+    storage: Optional[MarketStorage],
+    provider: str,
+    symbol: str,
+    candles: List[Candle],
+    timeframe: Timeframe,
+    current_features: List[float],
+    nearest_sup_price: Optional[float] = None,
+    nearest_res_price: Optional[float] = None,
+) -> AdaptiveLearnerOutput:
+    """
+    1) Resolve any PENDING live signal predictions in SQLite against new candles.
+    2) Extract causal historical trade outcomes + MFE/MAE from the candle history.
+    3) Adapt TP/SL multipliers from actual achievable MFE and veto setups matching past failures.
+    """
+    if len(candles) < 70:
+        return AdaptiveLearnerOutput(
+            timeframe=timeframe.value,
+            summary="Warming up Mistake-Memory Learner (< 70 bars).",
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+    opens = ind["open"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    closes = ind["close"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 1e-6)
+    ema20 = ind["ema20"].to_numpy(dtype=float)
+    ema50 = ind["ema50"].to_numpy(dtype=float)
+    roc5 = ind["roc5"].to_numpy(dtype=float)
+    times = ind["time"].to_numpy(dtype=int)
+
+    # 1. Evaluate & resolve PENDING live signals stored in DB
+    db_lessons: List[tuple[str, List[float], str, float, float, int]] = []
+    if storage is not None:
+        pending_rows = await storage.load_signals(provider, symbol, timeframe.value, status="PENDING", limit=50)
+        for row in pending_rows:
+            later = df[df["time"] > row.entry_time]
+            if later.empty:
+                continue
+            atr_sig = max(row.atr, 1e-6)
+            mfe = 0.0
+            mae = 0.0
+            resolved_status: Optional[str] = None
+            resolved_ts: Optional[int] = None
+
