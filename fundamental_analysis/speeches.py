@@ -285,3 +285,44 @@ async def fetch_us_speeches(force: bool = False) -> USSpeechesOutput:
                     }
                 )
 
+        # Deduplicate & scrape official Fed speech transcripts
+        seen = set()
+        deduped: List[dict] = []
+        raw_items.sort(key=lambda x: x["age_hrs"])
+        for it in raw_items:
+            norm = re.sub(r"[^a-z0-9 ]", "", it["title"].lower())[:44].strip()
+            if norm and norm not in seen:
+                seen.add(norm)
+                deduped.append(it)
+
+        # Keep both top recent US policy remarks AND official Fed speeches/testimonies
+        official = [it for it in deduped if it["category"] in {"FED_SPEECH", "FED_TESTIMONY"}][:4]
+        remarks = [it for it in deduped if it["category"] == "US_POLICY_REMARKS"][:8]
+        top_raw = remarks + [it for it in official if it not in remarks]
+        fed_targets = [it for it in top_raw if "federalreserve.gov" in it["url"]][:4]
+        scraped_list = await asyncio.gather(
+            *(_scrape_fed_speech(client, it["url"]) for it in fed_targets),
+            return_exceptions=True,
+        )
+        scraped_map = {
+            it["url"]: body
+            for it, body in zip(fed_targets, scraped_list)
+            if isinstance(body, str) and len(body) > 50
+        }
+
+    speeches: List[SpeechItem] = []
+    score_sum = 0.0
+    wt_sum = 0.0
+    mixed_recent = False
+
+    for it in top_raw:
+        body = scraped_map.get(it["url"]) or it["desc"] or it["title"]
+        tone, impact, score, effect = classify_speech_tone(it["title"], body)
+        is_recent = it["age_hrs"] <= 24.0
+        if is_recent and tone == "MIXED_VOLATILITY":
+            mixed_recent = True
+        if is_recent and abs(score) > 0:
+            w = 1.5 if it["age_hrs"] <= 6.0 else 1.0
+            score_sum += score * w
+            wt_sum += w
+
