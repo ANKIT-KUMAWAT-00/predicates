@@ -312,3 +312,58 @@ def evaluate_decision(
         else:
             manip_status = f"CLEAR (ER={manipulation.efficiency_ratio:.2f}, score={manipulation.manipulation_score:.0f})"
 
+    no_trade_blockers: List[str] = []
+    if fakeout.risk_level == "EXTREME":
+        no_trade_blockers.append("Fakeout / trap risk is EXTREME.")
+    if high_news:
+        no_trade_blockers.append("Imminent high-impact USD news event window.")
+    if spread_atr > 0.50:
+        no_trade_blockers.append("Bid/ask spread exceeds 0.50 ATR.")
+    if anomaly.is_anomalous_now and regime.regime == "HIGH_VOLATILITY":
+        no_trade_blockers.append("Simultaneous microstructure anomaly & high-volatility spike.")
+
+    bull_score = 0
+    bear_score = 0
+
+    if structure.trend_structure == "BULLISH":
+        bull_score += 2
+    elif structure.trend_structure == "BEARISH":
+        bear_score += 2
+
+    if mtf.alignment_state == "ALIGNED_BULLISH":
+        bull_score += 2
+    elif mtf.alignment_state == "ALIGNED_BEARISH":
+        bear_score += 2
+    elif mtf.alignment_state == "PULLBACK_IN_BEARISH_TREND":
+        bear_score += 1
+        reasons_against.append(mtf.explanation)
+    elif mtf.alignment_state == "PULLBACK_IN_BULLISH_TREND":
+        bull_score += 1
+        reasons_against.append(mtf.explanation)
+    else:
+        reasons_against.append(mtf.explanation)
+
+    if regime.regime == "TRENDING_BULLISH":
+        bull_score += 2
+    elif regime.regime == "TRENDING_BEARISH":
+        bear_score += 2
+    elif current_price > ema20 > ema50:
+        bull_score += 1
+    elif current_price < ema20 < ema50:
+        bear_score += 1
+
+    if regime.regime in {"SIDEWAYS_RANGING", "POTENTIAL_REGIME_TRANSITION"}:
+        reasons_against.append(f"Regime is {regime.regime.replace('_', ' ')} — watch breakout trigger levels.")
+
+    bo_evt = breakout.latest_breakout
+    if bo_evt and bo_evt.status == "CONFIRMED":
+        if bo_evt.direction == "BULLISH":
+            bull_score += 2
+        else:
+            bear_score += 2
+    elif bo_evt and bo_evt.status == "POTENTIAL":
+        if bo_evt.direction == "BULLISH":
+            bull_score += 1
+        else:
+            bear_score += 1
+
