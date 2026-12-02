@@ -103,3 +103,40 @@ def _build_buy_plan(
             e_high = round(breakout_lvl + 0.2 * atr, 2)
             trigger = f"BUY on confirmed candle close above resistance {breakout_lvl:.2f} (+ bullish retest)"
 
+    mid_entry = (e_low + e_high) / 2.0
+    max_sl_dist = min(2.0, learned_sl_atr + 0.5) * atr
+    if sup and 0 < (mid_entry - sup.low) <= max_sl_dist:
+        sl = round(min(sup.low - 0.15 * atr, mid_entry - 0.85 * atr), 2)
+    else:
+        sl = round(mid_entry - learned_sl_atr * atr, 2)
+    risk = max(mid_entry - sl, 0.5 * atr)
+
+    # Find next resistance strictly above entry (and above current_price for standby)
+    res_candidates = [z for z in sr.zones if z.low > max(mid_entry + 0.8 * atr, current_price + 0.25 * atr)]
+    next_res = min(res_candidates, key=lambda z: z.low) if res_candidates else res
+
+    desired_tp1 = mid_entry + max(1.35 * risk, learned_tp_atr * atr)
+    desired_tp2 = mid_entry + max(2.1 * risk, (learned_tp_atr + 0.7) * atr)
+
+    if next_res and next_res.low > mid_entry + 0.8 * atr:
+        wall_cap = next_res.low - 0.1 * atr
+        tp1 = round(min(desired_tp1, wall_cap), 2)
+        tp_final = round(max(tp1, min(desired_tp2, wall_cap)), 2)
+    else:
+        tp1 = round(desired_tp1, 2)
+        tp_final = round(desired_tp2, 2)
+
+    rr = round(max(0.1, (tp1 - mid_entry) / risk), 2)
+    return TradePlan(
+        side="BUY",
+        status="ACTIVE" if is_active else "STANDBY",
+        trigger_condition=trigger,
+        entry_zone_low=e_low,
+        entry_zone_high=e_high,
+        stop_loss=sl,
+        take_profit=tp_final,
+        take_profit_1=tp1,
+        risk_reward_ratio=rr,
+    )
+
+
