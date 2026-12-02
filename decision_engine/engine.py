@@ -512,3 +512,77 @@ def evaluate_decision(
 
     decision: Literal["BUY", "SELL", "WAIT", "NO TRADE"] = "WAIT"
 
+    if no_trade_blockers:
+        decision = "NO TRADE"
+        reasons_against.extend(no_trade_blockers)
+    elif in_manip or deep_blocks_trade:
+        decision = "WAIT"
+    elif (
+        bull_score >= 5
+        and bull_score >= bear_score + 2
+        and fakeout.risk_level in {"LOW", "MODERATE"}
+        and not htf_blocks_buy
+        and not ml_veto_buy
+        and not news_veto_buy
+        and not learner_veto_buy
+        and not deep_veto_buy
+        and not wall_blocks_buy
+    ):
+        decision = "BUY"
+    elif (
+        bear_score >= 5
+        and bear_score >= bull_score + 2
+        and fakeout.risk_level in {"LOW", "MODERATE"}
+        and not htf_blocks_sell
+        and not ml_veto_sell
+        and not news_veto_sell
+        and not learner_veto_sell
+        and not deep_veto_sell
+        and not wall_blocks_sell
+    ):
+        decision = "SELL"
+    else:
+        decision = "WAIT"
+
+    buy_plan = _build_buy_plan(
+        current_price, atr, sr, structure, decision == "BUY", learned_tp_atr, learned_sl_atr, manipulation
+    )
+    sell_plan = _build_sell_plan(
+        current_price, atr, sr, structure, decision == "SELL", learned_tp_atr, learned_sl_atr, manipulation
+    )
+
+    entry_low = entry_high = invalidation = sl = tp = tp1 = rr = None
+    if decision == "BUY":
+        entry_low = buy_plan.entry_zone_low
+        entry_high = buy_plan.entry_zone_high
+        sl = buy_plan.stop_loss
+        invalidation = round(sl + 0.15 * atr, 2)
+        tp1 = buy_plan.take_profit_1
+        tp = buy_plan.take_profit
+        rr = buy_plan.risk_reward_ratio
+        reasons_for.extend([
+            f"{structure.timeframe.upper()} market structure is {structure.trend_structure} ({' -> '.join(structure.sequence[-4:]) or 'N/A'}).",
+            f"Multi-timeframe state: {mtf.alignment_state} (bull_score={bull_score} vs bear_score={bear_score}).",
+            f"TP adapted from empirical MFE ({learned_tp_atr:.2f} ATR) and capped before opposing resistance.",
+        ])
+    elif decision == "SELL":
+        entry_low = sell_plan.entry_zone_low
+        entry_high = sell_plan.entry_zone_high
+        sl = sell_plan.stop_loss
+        invalidation = round(sl - 0.15 * atr, 2)
+        tp1 = sell_plan.take_profit_1
+        tp = sell_plan.take_profit
+        rr = sell_plan.risk_reward_ratio
+        reasons_for.extend([
+            f"{structure.timeframe.upper()} market structure is {structure.trend_structure} ({' -> '.join(structure.sequence[-4:]) or 'N/A'}).",
+            f"Multi-timeframe state: {mtf.alignment_state} (bear_score={bear_score} vs bull_score={bull_score}).",
+            f"TP adapted from empirical MFE ({learned_tp_atr:.2f} ATR) and capped before opposing support.",
+        ])
+    else:
+        if bull_score > bear_score:
+            reasons_for.append(f"Bullish lean ({bull_score} vs {bear_score}) — see Standby BUY breakout trigger below.")
+        elif bear_score > bull_score:
+            reasons_for.append(f"Bearish lean ({bear_score} vs {bull_score}) — see Standby SELL breakout trigger below.")
+        else:
+            reasons_for.append("Directional scores are balanced — wait for escape outside manipulation/S&R boundaries.")
+
