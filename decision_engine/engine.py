@@ -414,3 +414,79 @@ def evaluate_decision(
     ml_veto_buy = bool(ml_forecast and ml_forecast.edge_verified and ml_forecast.ml_bias == "BEARISH")
     ml_veto_sell = bool(ml_forecast and ml_forecast.edge_verified and ml_forecast.ml_bias == "BULLISH")
 
+    news_veto_buy = False
+    news_veto_sell = False
+    if live_news and live_news.breaking_news_active:
+        if live_news.sentiment == "BEARISH" and live_news.sentiment_score <= -0.25:
+            bear_score += 1
+            reasons_against.append(f"Breaking news is BEARISH for gold ({live_news.sentiment_score:+.2f}): {breaking_focus_str}")
+            if live_news.sentiment_score <= -0.45:
+                news_veto_buy = True
+                reasons_against.append("Strong bearish breaking news blocks long (BUY) entries.")
+        elif live_news.sentiment == "BULLISH" and live_news.sentiment_score >= 0.25:
+            bull_score += 1
+            reasons_against.append(f"Breaking news is BULLISH for gold ({live_news.sentiment_score:+.2f}): {breaking_focus_str}")
+            if live_news.sentiment_score >= 0.45:
+                news_veto_sell = True
+                reasons_against.append("Strong bullish breaking news blocks short (SELL) entries.")
+
+    # Official US / Fed speech policy tone impact
+    if live_speeches and live_speeches.recent_speech_active:
+        if live_speeches.overall_tone == "HAWKISH" and live_speeches.tone_score <= -0.30:
+            bear_score += 1
+            reasons_against.append(f"Recent US/Fed speech tone is HAWKISH ({live_speeches.tone_score:+.2f}): {speech_focus_str}")
+            if live_speeches.tone_score <= -0.50:
+                news_veto_buy = True
+                reasons_against.append("Strong hawkish US/Fed speech tone blocks long (BUY) entries.")
+        elif live_speeches.overall_tone == "DOVISH" and live_speeches.tone_score >= 0.30:
+            bull_score += 1
+            reasons_against.append(f"Recent US/Fed speech tone is DOVISH ({live_speeches.tone_score:+.2f}): {speech_focus_str}")
+            if live_speeches.tone_score >= 0.50:
+                news_veto_sell = True
+                reasons_against.append("Strong dovish US/Fed speech tone blocks short (SELL) entries.")
+        elif live_speeches.overall_tone == "MIXED_VOLATILITY":
+            reasons_against.append(f"Conflicting US/Fed policy speeches detected ({speech_focus_str}) — expect elevated volatility.")
+
+    # Mistake-memory k-NN veto from past failures
+    learner_veto_buy = bool(learner and learner.mistake_veto_buy)
+    learner_veto_sell = bool(learner and learner.mistake_veto_sell)
+    if learner_veto_buy and learner:
+        reasons_against.append(learner.buy_veto_reason)
+    if learner_veto_sell and learner:
+        reasons_against.append(learner.sell_veto_reason)
+
+    # Deep Unsupervised TCN-VAE + BayesianGMM integration
+    deep_blocks_trade = False
+    deep_veto_buy = False
+    deep_veto_sell = False
+    if deep_unsupervised and deep_unsupervised.model_status == "TRAINED":
+        if (
+            deep_unsupervised.cluster_archetype == "CHOP_MANIPULATION_CLUSTER"
+            and deep_unsupervised.cluster_posterior_prob >= 0.58
+            and deep_unsupervised.cluster_chop_rate >= 0.65
+        ):
+            deep_blocks_trade = True
+            reasons_against.append(
+                f"Deep TCN-VAE places market in CHOP/MANIPULATION latent cluster #{deep_unsupervised.active_cluster} "
+                f"(chop={deep_unsupervised.cluster_chop_rate:.0%}, p={deep_unsupervised.cluster_posterior_prob:.0%})."
+            )
+        elif deep_unsupervised.cluster_edge_verified:
+            if deep_unsupervised.cluster_archetype == "BULLISH_EXPANSION_CLUSTER":
+                bull_score += 2
+                deep_veto_sell = True
+                reasons_for.append(
+                    f"Deep TCN-VAE verified BULLISH latent cluster #{deep_unsupervised.active_cluster} "
+                    f"(OOS hit={deep_unsupervised.cluster_oos_hit_rate}%)."
+                )
+            elif deep_unsupervised.cluster_archetype == "BEARISH_EXPANSION_CLUSTER":
+                bear_score += 2
+                deep_veto_buy = True
+                reasons_for.append(
+                    f"Deep TCN-VAE verified BEARISH latent cluster #{deep_unsupervised.active_cluster} "
+                    f"(OOS hit={deep_unsupervised.cluster_oos_hit_rate}%)."
+                )
+        if deep_unsupervised.is_novel_regime_shift:
+            reasons_against.append(
+                f"TCN-VAE reconstruction MSE ({deep_unsupervised.vae_recon_mse:.3f}) > p95 ({deep_unsupervised.vae_mse_p95:.3f}): novel microstructure shift."
+            )
+
