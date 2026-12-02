@@ -173,3 +173,53 @@ async def evaluate_and_learn(
                 except Exception:
                     pass
 
+    # 2. Extract causal historical experiences (simulated walk-forward lessons on past bars)
+    hist_lessons: List[tuple[str, List[float], str, float, float, int]] = []
+    n = len(df)
+    i = 35
+    horizon = 16
+    while i < n - horizon - 1:
+        atr_i = atrs[i]
+        prior_h = float(np.max(highs[i - 18 : i]))
+        prior_l = float(np.min(lows[i - 18 : i]))
+
+        bull = closes[i] > prior_h or (closes[i] > ema20[i] > ema50[i] and roc5[i] > 0.03)
+        bear = closes[i] < prior_l or (closes[i] < ema20[i] < ema50[i] and roc5[i] < -0.03)
+        if not (bull ^ bear):
+            i += 2
+            continue
+
+        side = "BUY" if bull else "SELL"
+        entry_px = opens[i + 1]
+        sl_dist = 1.3 * atr_i
+        tp_dist = 1.6 * atr_i
+        fv = build_setup_feature_vector(ind, i, prior_h + atr_i, prior_l - atr_i)
+
+        mfe = 0.0
+        mae = 0.0
+        outcome = "TIMEOUT"
+        exit_j = min(n - 1, i + horizon)
+        for j in range(i + 1, min(n, i + horizon + 1)):
+            if side == "BUY":
+                mfe = max(mfe, (highs[j] - entry_px) / atr_i)
+                mae = max(mae, (entry_px - lows[j]) / atr_i)
+                if lows[j] <= entry_px - sl_dist:
+                    outcome, exit_j = "LOSS", j
+                    break
+                if highs[j] >= entry_px + tp_dist:
+                    outcome, exit_j = "WIN", j
+                    break
+            else:
+                mfe = max(mfe, (entry_px - lows[j]) / atr_i)
+                mae = max(mae, (highs[j] - entry_px) / atr_i)
+                if highs[j] >= entry_px + sl_dist:
+                    outcome, exit_j = "LOSS", j
+                    break
+                if lows[j] <= entry_px - tp_dist:
+                    outcome, exit_j = "WIN", j
+                    break
+
+        if outcome == "TIMEOUT":
+            net = (closes[exit_j] - entry_px) if side == "BUY" else (entry_px - closes[exit_j])
+            outcome = "WIN" if net > 0.2 * atr_i else "LOSS"
+
