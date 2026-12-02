@@ -211,3 +211,52 @@ def _build_sell_plan(
     )
 
 
+def evaluate_decision(
+    current_price: float,
+    atr14: float,
+    indicators_latest: dict,
+    structure: MarketStructureOutput,
+    sr: SRAnalysisOutput,
+    breakout: BreakoutAnalysisOutput,
+    retest: RetestAnalysisOutput,
+    fakeout: FakeoutAnalysisOutput,
+    regime: RegimeDetectionOutput,
+    anomaly: AnomalyDetectionOutput,
+    mtf: MultiTimeframeOutput,
+    fundamentals: Optional[FundamentalAnalysisOutput] = None,
+    quote: Optional[QuoteTick] = None,
+    oos_calibration: Optional[dict] = None,
+    ml_forecast: Optional[MLForecastOutput] = None,
+    manipulation: Optional[ManipulationZoneOutput] = None,
+    learner: Optional[AdaptiveLearnerOutput] = None,
+    deep_unsupervised: Optional[DeepUnsupervisedOutput] = None,
+) -> TradeDecisionOutput:
+    """
+    Synthesize structure, S/R, breakout, retest, fakeout, manipulation zone,
+    online mistake-memory learner, GBDT+GRU ML forecaster, MTF, fundamentals, and spread.
+    """
+    atr = max(atr14, current_price * 0.0005, 0.2)
+    reasons_for: List[str] = []
+    reasons_against: List[str] = []
+
+    learned_tp_atr = learner.learned_tp_atr if learner else 1.4
+    learned_sl_atr = learner.learned_sl_atr if learner else 1.3
+    learning_summary = learner.summary if learner else "Learner inactive"
+
+    deep_summary = deep_unsupervised.summary if deep_unsupervised else "Deep TCN-VAE inactive"
+    if deep_unsupervised and deep_unsupervised.model_status == "TRAINED":
+        # Ground TP realistically by blending MFE learner with current deep latent cluster's median MFE
+        learned_tp_atr = round(min(learned_tp_atr, 0.5 * learned_tp_atr + 0.5 * deep_unsupervised.cluster_median_mfe_atr), 2)
+
+    if quote is not None:
+        spread = quote.spread
+        spread_atr = spread / atr
+        if spread_atr > 0.35 or quote.spread_bps > 12.0:
+            spread_cond = f"ELEVATED ({spread:.2f}, {spread_atr:.2f} ATR)"
+            reasons_against.append(f"Spread is wide relative to ATR ({spread:.2f} = {spread_atr:.2f} ATR).")
+        else:
+            spread_cond = f"NORMAL ({spread:.2f}, {quote.spread_bps:.1f} bps)"
+    else:
+        spread_atr = 0.0
+        spread_cond = "UNKNOWN (no live quote)"
+
