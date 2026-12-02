@@ -260,3 +260,55 @@ def evaluate_decision(
         spread_atr = 0.0
         spread_cond = "UNKNOWN (no live quote)"
 
+    high_news = bool(fundamentals and fundamentals.high_impact_news_within_60m)
+    live_news = fundamentals.news if fundamentals else None
+    live_speeches = fundamentals.speeches if fundamentals else None
+    breaking_focus_str = "No breaking gold headline"
+    if live_news and live_news.breaking_focus:
+        bf = live_news.breaking_focus
+        breaking_focus_str = f"[{bf.impact.replace('_FOR_GOLD', '')} {bf.age_minutes}m ago] {bf.title} — {bf.expected_market_effect}"
+
+    speech_focus_str = "No recent US/Fed policy speech"
+    if live_speeches and live_speeches.top_speech:
+        sp = live_speeches.top_speech
+        speech_focus_str = f"[{sp.policy_tone} · {sp.speaker_or_source} · {sp.age_hours}h ago] {sp.title}"
+
+    if fundamentals is None:
+        news_risk = "UNCHECKED"
+    elif high_news:
+        news_risk = "HIGH (High-impact USD release within 60m)"
+        reasons_against.append("High-impact USD economic event scheduled within ±60 minutes.")
+    elif live_news and live_news.breaking_news_active:
+        news_risk = f"ACTIVE NEWS ({live_news.sentiment}, score {live_news.sentiment_score:+.2f})"
+    else:
+        news_risk = f"NORMAL (Macro bias: {fundamentals.macro_bias_for_gold})"
+
+    rsi = float(indicators_latest.get("rsi14") or 50.0)
+    macd_hist = float(indicators_latest.get("macd_hist") or 0.0)
+    roc5 = float(indicators_latest.get("roc5") or 0.0)
+    ema20 = float(indicators_latest.get("ema20") or current_price)
+    ema50 = float(indicators_latest.get("ema50") or current_price)
+
+    if macd_hist > 0 and roc5 > 0:
+        mom_status = f"BULLISH (RSI={rsi:.1f}, ROC5={roc5:+.2f}%)"
+    elif macd_hist < 0 and roc5 < 0:
+        mom_status = f"BEARISH (RSI={rsi:.1f}, ROC5={roc5:+.2f}%)"
+    else:
+        mom_status = f"MIXED (RSI={rsi:.1f}, ROC5={roc5:+.2f}%)"
+
+    sup_txt = f"{sr.nearest_support.center:.2f} (score {sr.nearest_support.score:.0f})" if sr.nearest_support else "None"
+    res_txt = f"{sr.nearest_resistance.center:.2f} (score {sr.nearest_resistance.score:.0f})" if sr.nearest_resistance else "None"
+    sr_summary = f"Support: {sup_txt} | Resistance: {res_txt}"
+
+    manip_status = "CLEAR"
+    in_manip = bool(manipulation and manipulation.in_manipulation_zone)
+    if manipulation and manipulation.zone_low and manipulation.zone_high:
+        if in_manip:
+            manip_status = f"TRAPPED IN MANIPULATION ({manipulation.zone_low:.2f}–{manipulation.zone_high:.2f}, ER={manipulation.efficiency_ratio:.2f})"
+            reasons_against.append(
+                f"Price is inside active manipulation/chop box {manipulation.zone_low:.2f}–{manipulation.zone_high:.2f} "
+                f"(ER={manipulation.efficiency_ratio:.2f}, score={manipulation.manipulation_score:.0f}/100)."
+            )
+        else:
+            manip_status = f"CLEAR (ER={manipulation.efficiency_ratio:.2f}, score={manipulation.manipulation_score:.0f})"
+
