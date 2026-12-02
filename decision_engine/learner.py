@@ -268,3 +268,46 @@ async def evaluate_and_learn(
             )
         return False, ""
 
+    veto_buy, buy_reason = _check_side_veto("BUY")
+    veto_sell, sell_reason = _check_side_veto("SELL")
+
+    db_wins = sum(1 for l in db_lessons if l[2] == "WIN")
+    db_wr = round(db_wins / len(db_lessons) * 100.0, 1) if db_lessons else None
+    all_wins = sum(1 for l in all_lessons if l[2] == "WIN")
+    all_wr = round(all_wins / len(all_lessons) * 100.0, 1) if all_lessons else None
+
+    recent_out: List[LearnedLesson] = []
+    for side, _, outc, mfe, mae, ts in (db_lessons[-4:] + hist_lessons[-4:])[-6:]:
+        src: Literal["LIVE_DB", "WALK_FORWARD"] = "LIVE_DB" if any(d[5] == ts and d[0] == side for d in db_lessons) else "WALK_FORWARD"
+        recent_out.append(
+            LearnedLesson(
+                side=side,  # type: ignore
+                entry_time=ts,
+                outcome=outc,  # type: ignore
+                mfe_atr=round(mfe, 2),
+                mae_atr=round(mae, 2),
+                source=src,
+                note=f"{side} {outc} (MFE={mfe:.2f} ATR, MAE={mae:.2f} ATR)",
+            )
+        )
+
+    summary = (
+        f"Learned from {len(all_lessons)} past setups ({len(db_lessons)} live DB): "
+        f"win rate={all_wr if all_wr is not None else 'N/A'}%, adapted TP={learned_tp:.2f} ATR, SL={learned_sl:.2f} ATR."
+    )
+
+    return AdaptiveLearnerOutput(
+        timeframe=timeframe.value,
+        total_lessons=len(all_lessons),
+        db_live_lessons=len(db_lessons),
+        db_live_win_rate=db_wr,
+        learned_win_rate=all_wr,
+        learned_tp_atr=round(learned_tp, 2),
+        learned_sl_atr=round(learned_sl, 2),
+        mistake_veto_buy=veto_buy,
+        mistake_veto_sell=veto_sell,
+        buy_veto_reason=buy_reason,
+        sell_veto_reason=sell_reason,
+        recent_lessons=recent_out,
+        summary=summary,
+    )
