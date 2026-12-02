@@ -223,3 +223,48 @@ async def evaluate_and_learn(
             net = (closes[exit_j] - entry_px) if side == "BUY" else (entry_px - closes[exit_j])
             outcome = "WIN" if net > 0.2 * atr_i else "LOSS"
 
+        hist_lessons.append((side, fv, outcome, round(mfe, 2), round(mae, 2), int(times[i])))
+        i = exit_j + 2
+
+    all_lessons = db_lessons + hist_lessons
+
+    # 3. Adapt TP/SL from empirical MFE/MAE (weight live DB outcomes 2x)
+    win_mfes = [l[3] for l in all_lessons if l[2] == "WIN"]
+    all_mfes = [l[3] for l in all_lessons]
+    win_maes = [l[4] for l in all_lessons if l[2] == "WIN"]
+
+    if len(all_mfes) >= 6:
+        # Realistic achievable TP = 55th percentile of all setups' MFE (clamped to [0.9, 2.2] ATR)
+        learned_tp = float(np.clip(np.percentile(all_mfes, 55), 0.9, 2.2))
+        if win_mfes:
+            learned_tp = float(np.clip(0.5 * learned_tp + 0.5 * np.percentile(win_mfes, 45), 0.9, 2.2))
+    else:
+        learned_tp = 1.4
+
+    if len(win_maes) >= 4:
+        learned_sl = float(np.clip(np.percentile(win_maes, 75) + 0.15, 1.0, 1.8))
+    else:
+        learned_sl = 1.3
+
+    # 4. k-NN Mistake-Memory similarity check separately for BUY and SELL
+    def _check_side_veto(target_side: str) -> tuple[bool, str]:
+        side_rows = [l for l in all_lessons if l[0] == target_side]
+        if len(side_rows) < 5:
+            return False, ""
+        mat = np.array([l[1] for l in side_rows], dtype=float)
+        cur = np.array(current_features, dtype=float)
+        stds = np.maximum(np.std(mat, axis=0), 1e-3)
+        dists = np.linalg.norm((mat - cur) / stds, axis=1)
+        k = min(7, len(side_rows))
+        nn_idx = np.argsort(dists)[:k]
+        nn = [side_rows[idx] for idx in nn_idx]
+        losses = sum(1 for x in nn if x[2] != "WIN")
+        avg_mfe = float(np.mean([x[3] for x in nn]))
+        loss_rate = losses / k
+        if loss_rate >= 0.65:
+            return True, (
+                f"Mistake-Memory Veto ({target_side}): {losses}/{k} similar past setups failed "
+                f"(avg MFE {avg_mfe:.2f} ATR)."
+            )
+        return False, ""
+
