@@ -69,3 +69,37 @@ class TradeDecisionOutput(BaseModel):
     calibration_note: str = "Not calibrated yet — run walk-forward backtest on historical candles."
 
 
+def _build_buy_plan(
+    current_price: float,
+    atr: float,
+    sr: SRAnalysisOutput,
+    structure: MarketStructureOutput,
+    is_active: bool,
+    learned_tp_atr: float,
+    learned_sl_atr: float,
+    manipulation: Optional[ManipulationZoneOutput] = None,
+) -> TradePlan:
+    res = sr.nearest_resistance
+    sup = sr.nearest_support
+    sh_price = structure.last_swing_high.price if structure.last_swing_high else None
+
+    if is_active:
+        e_low = round(current_price - 0.2 * atr, 2)
+        e_high = round(current_price + 0.1 * atr, 2)
+        trigger = f"Active bullish confluence at market ({current_price:.2f})."
+    elif manipulation and manipulation.in_manipulation_zone and manipulation.zone_high:
+        breakout_lvl = max(manipulation.zone_high, res.high if res else manipulation.zone_high)
+        e_low = round(breakout_lvl + 0.05 * atr, 2)
+        e_high = round(breakout_lvl + 0.25 * atr, 2)
+        trigger = f"Wait for escape above manipulation box ({manipulation.zone_high:.2f}) — BUY close > {e_low:.2f}"
+    else:
+        breakout_lvl = res.high if res else (sh_price if sh_price and sh_price > current_price else current_price + 0.7 * atr)
+        if sup and 0 <= (current_price - sup.high) <= 1.0 * atr:
+            e_low = round(sup.low, 2)
+            e_high = round(sup.high, 2)
+            trigger = f"BUY on bullish rejection off support {sup.low:.2f}–{sup.high:.2f} OR candle close > {breakout_lvl:.2f}"
+        else:
+            e_low = round(breakout_lvl, 2)
+            e_high = round(breakout_lvl + 0.2 * atr, 2)
+            trigger = f"BUY on confirmed candle close above resistance {breakout_lvl:.2f} (+ bullish retest)"
+
