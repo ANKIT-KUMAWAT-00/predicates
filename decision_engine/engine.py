@@ -586,3 +586,51 @@ def evaluate_decision(
         else:
             reasons_for.append("Directional scores are balanced — wait for escape outside manipulation/S&R boundaries.")
 
+    oos_wr = None
+    oos_n = 0
+    cal_note = "Not calibrated yet — run walk-forward backtest on historical candles."
+    if oos_calibration:
+        oos_n = int(oos_calibration.get("total_trades", 0))
+        if oos_n >= 5:
+            oos_wr = round(float(oos_calibration.get("win_rate", 0.0)), 1)
+            cal_note = (
+                f"Calibrated from {oos_n} out-of-sample walk-forward trades "
+                f"(PF={oos_calibration.get('profit_factor', 0.0):.2f}, "
+                f"spread={oos_calibration.get('spread_cost', 0.0):.2f})."
+            )
+        else:
+            cal_note = f"Only {oos_n} out-of-sample trades triggered in current history; too few for statistical calibration."
+
+    return TradeDecisionOutput(
+        decision=decision,
+        current_regime=f"{regime.regime} (HMM state #{regime.hmm_state})",
+        market_structure=f"{structure.trend_structure} ({' -> '.join(structure.sequence[-4:]) or 'N/A'})",
+        support_resistance_summary=sr_summary,
+        breakout_confirmation=f"{bo_evt.direction} {bo_evt.status} @ {bo_evt.level_price:.2f}" if bo_evt else "NONE",
+        retest_confirmation=f"{retest.direction} {retest.status}" if retest.status != "NONE" else "NONE",
+        fakeout_risk=f"{fakeout.risk_level} (trap={fakeout.trap_detected})",
+        manipulation_status=manip_status,
+        momentum_status=mom_status,
+        mtf_alignment=mtf.alignment_state,
+        news_risk=news_risk,
+        breaking_news_focus=breaking_focus_str,
+        speech_focus=speech_focus_str,
+        spread_conditions=spread_cond,
+        ml_forecast_summary=ml_summary,
+        deep_latent_summary=deep_summary,
+        learning_summary=learning_summary,
+        entry_zone_low=entry_low,
+        entry_zone_high=entry_high,
+        invalidation_level=invalidation,
+        stop_loss=sl,
+        take_profit=tp,
+        take_profit_1=tp1,
+        risk_reward_ratio=rr,
+        buy_plan=buy_plan,
+        sell_plan=sell_plan,
+        reasons_for=reasons_for,
+        reasons_against=reasons_against,
+        oos_calibrated_win_rate=oos_wr,
+        oos_sample_size=oos_n,
+        calibration_note=cal_note,
+    )
