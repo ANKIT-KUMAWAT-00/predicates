@@ -367,3 +367,50 @@ def evaluate_decision(
         else:
             bear_score += 1
 
+    if retest.status == "SUCCESSFUL":
+        if retest.direction == "BULLISH_RETEST":
+            bull_score += 2
+        elif retest.direction == "BEARISH_RETEST":
+            bear_score += 2
+
+    if macd_hist > 0 and roc5 > 0 and rsi < 75:
+        bull_score += 1
+    elif macd_hist < 0 and roc5 < 0 and rsi > 25:
+        bear_score += 1
+
+    if fakeout.trap_detected == "BULL_TRAP":
+        reasons_against.append("Recent bull trap / buy-side sweep above highs increases upside fakeout risk.")
+        bull_score = max(0, bull_score - 1)
+    elif fakeout.trap_detected == "BEAR_TRAP":
+        reasons_against.append("Recent bear trap / sell-side sweep below lows increases downside fakeout risk.")
+        bear_score = max(0, bear_score - 1)
+
+    ml_summary = ml_forecast.summary if ml_forecast else "ML forecaster unavailable."
+    if ml_forecast and ml_forecast.model_status != "WARMUP":
+        if ml_forecast.edge_verified:
+            if ml_forecast.ml_bias == "BULLISH":
+                bull_score += 2
+                reasons_for.append(
+                    f"GBDT+GRU ensemble verified BULLISH (UP={ml_forecast.prob_up:.0%}, OOS={ml_forecast.oos_directional_precision}%)."
+                )
+            elif ml_forecast.ml_bias == "BEARISH":
+                bear_score += 2
+                reasons_for.append(
+                    f"GBDT+GRU ensemble verified BEARISH (DOWN={ml_forecast.prob_down:.0%}, OOS={ml_forecast.oos_directional_precision}%)."
+                )
+        else:
+            reasons_against.append(
+                f"GBDT+GRU OOS precision ({ml_forecast.oos_directional_precision or 'N/A'}%) is below edge threshold — treating ML forecast as informational only."
+            )
+
+    is_ltf = structure.timeframe in {"1m", "5m"}
+    htf_blocks_buy = is_ltf and mtf.higher_tf_bias == "BEARISH"
+    htf_blocks_sell = is_ltf and mtf.higher_tf_bias == "BULLISH"
+    if htf_blocks_buy:
+        reasons_against.append("Higher-TF (1H/15M) downtrend active — counter-trend BUY signals blocked on LTF.")
+    if htf_blocks_sell:
+        reasons_against.append("Higher-TF (1H/15M) uptrend active — counter-trend SELL signals blocked on LTF.")
+
+    ml_veto_buy = bool(ml_forecast and ml_forecast.edge_verified and ml_forecast.ml_bias == "BEARISH")
+    ml_veto_sell = bool(ml_forecast and ml_forecast.edge_verified and ml_forecast.ml_bias == "BULLISH")
+
