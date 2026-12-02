@@ -490,3 +490,25 @@ def evaluate_decision(
                 f"TCN-VAE reconstruction MSE ({deep_unsupervised.vae_recon_mse:.3f}) > p95 ({deep_unsupervised.vae_mse_p95:.3f}): novel microstructure shift."
             )
 
+    # Pre-compute candidate plans with learned TP/SL & S/R wall caps
+    cand_buy = _build_buy_plan(
+        current_price, atr, sr, structure, True, learned_tp_atr, learned_sl_atr, manipulation
+    )
+    cand_sell = _build_sell_plan(
+        current_price, atr, sr, structure, True, learned_tp_atr, learned_sl_atr, manipulation
+    )
+    wall_blocks_buy = cand_buy.risk_reward_ratio < 0.90
+    wall_blocks_sell = cand_sell.risk_reward_ratio < 0.90
+    if wall_blocks_buy:
+        reasons_against.append(
+            f"Nearest resistance ({sr.nearest_resistance.low:.2f}) leaves insufficient R:R ({cand_buy.risk_reward_ratio:.2f}) for BUY."
+            if sr.nearest_resistance else "Insufficient BUY R:R."
+        )
+    if wall_blocks_sell:
+        reasons_against.append(
+            f"Nearest support ({sr.nearest_support.high:.2f}) leaves insufficient R:R ({cand_sell.risk_reward_ratio:.2f}) for SELL."
+            if sr.nearest_support else "Insufficient SELL R:R."
+        )
+
+    decision: Literal["BUY", "SELL", "WAIT", "NO TRADE"] = "WAIT"
+
