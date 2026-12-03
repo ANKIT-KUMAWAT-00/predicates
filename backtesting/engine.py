@@ -91,3 +91,35 @@ def _compute_metrics(label: str, trades: List[BacktestTrade], initial_equity: fl
     )
 
 
+def run_walk_forward_backtest(
+    candles: List[Candle],
+    timeframe: Timeframe,
+    spread: float = 0.50,
+    commission: float = 0.07,
+    slippage: float = 0.15,
+    n_folds: int = 3,
+    high_impact_timestamps: Optional[List[int]] = None,
+) -> WalkForwardBacktestOutput:
+    """
+    Chronological walk-forward backtest over historical XAUUSD candles.
+    Zero look-ahead bias: every signal at bar t uses only candles[:t+1],
+    enters at bar t+1 open (with spread + slippage), and splits results into
+    normal periods vs high-impact volatility/news periods.
+    """
+    if len(candles) < 90:
+        empty = _compute_metrics("All", [])
+        return WalkForwardBacktestOutput(
+            timeframe=timeframe.value,
+            total_bars_tested=len(candles),
+            walk_forward_folds=0,
+            spread_assumed=spread,
+            commission_per_trade=commission,
+            slippage_assumed=slippage,
+            overall=empty,
+            normal_periods=_compute_metrics("Normal Periods", []),
+            high_vol_news_periods=_compute_metrics("High-Vol / News Periods", []),
+        )
+
+    df = pd.DataFrame([c.model_dump() for c in candles])
+    ind = compute_indicators_df(df)
+
