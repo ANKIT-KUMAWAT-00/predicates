@@ -46,3 +46,56 @@ _fundamentals_cached_at: float = 0.0
 _analysis_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
 
 
+async def get_cached_fundamentals(force: bool = False) -> FundamentalAnalysisOutput:
+    global _fundamentals_cache, _fundamentals_cached_at
+    now = datetime.now(timezone.utc).timestamp()
+    if force or _fundamentals_cache is None or (now - _fundamentals_cached_at) > 120.0:
+        _fundamentals_cache = await fetch_fundamentals(settings)
+        _fundamentals_cached_at = now
+    return _fundamentals_cache
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await storage.init()
+    await market_manager.start()
+    try:
+        yield
+    finally:
+        await market_manager.stop()
+        await storage.close()
+
+
+app = FastAPI(
+    title="XAUUSD Quant Market Intelligence API",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list + ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/v1/health")
+async def health():
+    status = market_manager.get_status()
+    return {
+        "ok": True,
+        "status": status.model_dump(),
+    }
+
+
+@app.get("/api/v1/providers")
+async def list_providers():
+    await market_manager.refresh_providers()
+    return {
+        "status": market_manager.get_status().model_dump(),
+        "providers": [p.model_dump() for p in market_manager.provider_infos.values()],
+    }
+
+
