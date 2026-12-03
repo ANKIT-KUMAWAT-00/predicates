@@ -305,3 +305,52 @@ async def get_full_analysis(
         deep_unsupervised=deep_unsup,
     )
 
+    # Record live BUY/SELL predictions to SQLite so future bars resolve & teach the learner
+    if decision.decision in {"BUY", "SELL"} and candles and decision.stop_loss and (decision.take_profit_1 or decision.take_profit):
+        await storage.record_signal_prediction(
+            provider=market_manager.active_provider_id,
+            symbol=market_manager.active_symbol,
+            timeframe=timeframe.value,
+            side=decision.decision,
+            entry_time=candles[-1].time,
+            entry_price=curr_price,
+            sl=decision.stop_loss,
+            tp=decision.take_profit_1 or decision.take_profit or curr_price,
+            atr=max(atr14, 0.1),
+            features=curr_features,
+        )
+
+    # Build chart markers (swings, breakouts, retests, fakeouts, BUY/SELL)
+    markers: List[Dict[str, Any]] = []
+    for sp in structure.swings[-8:]:
+        markers.append(
+            {
+                "time": sp.time,
+                "position": "aboveBar" if sp.kind == "high" else "belowBar",
+                "color": "#94a3b8",
+                "shape": "circle",
+                "text": sp.label,
+            }
+        )
+    for bo in breakouts.recent_breakouts[-4:]:
+        markers.append(
+            {
+                "time": bo.breakout_time,
+                "position": "belowBar" if bo.direction == "BULLISH" else "aboveBar",
+                "color": "#10b981" if bo.direction == "BULLISH" else "#ef4444",
+                "shape": "arrowUp" if bo.direction == "BULLISH" else "arrowDown",
+                "text": f"BO:{bo.status[:4]}",
+            }
+        )
+    if retest.confirmation_time and retest.status == "SUCCESSFUL":
+        markers.append(
+            {
+                "time": retest.confirmation_time,
+                "position": "belowBar" if retest.direction == "BULLISH_RETEST" else "aboveBar",
+                "color": "#38bdf8",
+                "shape": "square",
+                "text": "RETEST OK",
+            }
+        )
+    for fk in fakeout.recent_fakeouts[-3:]:
+        markers.append(
