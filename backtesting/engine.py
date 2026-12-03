@@ -172,3 +172,48 @@ def run_walk_forward_backtest(
             and 26.0 <= rsi[i] <= 55.0
         )
 
+        if not (bull_signal or bear_signal):
+            i += 1
+            continue
+
+        side: Literal["BUY", "SELL"] = "BUY" if bull_signal else "SELL"
+        entry_idx = i + 1
+        half_sp = spread / 2.0
+        if side == "BUY":
+            entry_px = opens[entry_idx] + half_sp + slippage
+            sl_px = entry_px - 1.5 * atr_i
+            tp_px = entry_px + 2.4 * atr_i
+        else:
+            entry_px = opens[entry_idx] - half_sp - slippage
+            sl_px = entry_px + 1.5 * atr_i
+            tp_px = entry_px - 2.4 * atr_i
+
+        # Walk forward bar-by-bar from entry_idx up to 24 bars max
+        exit_idx = min(n - 1, entry_idx + 24)
+        exit_px = closes[exit_idx]
+        exit_reason: Literal["TP", "SL", "TIME_STOP"] = "TIME_STOP"
+
+        for j in range(entry_idx, min(n, entry_idx + 25)):
+            if side == "BUY":
+                if lows[j] - half_sp <= sl_px:
+                    exit_idx = j
+                    exit_px = sl_px - slippage
+                    exit_reason = "SL"
+                    break
+                if highs[j] - half_sp >= tp_px:
+                    exit_idx = j
+                    exit_px = tp_px - slippage
+                    exit_reason = "TP"
+                    break
+            else:
+                if highs[j] + half_sp >= sl_px:
+                    exit_idx = j
+                    exit_px = sl_px + slippage
+                    exit_reason = "SL"
+                    break
+                if lows[j] + half_sp <= tp_px:
+                    exit_idx = j
+                    exit_px = tp_px + slippage
+                    exit_reason = "TP"
+                    break
+
