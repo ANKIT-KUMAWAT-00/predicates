@@ -354,3 +354,70 @@ async def get_full_analysis(
         )
     for fk in fakeout.recent_fakeouts[-3:]:
         markers.append(
+            {
+                "time": fk.time,
+                "position": "aboveBar" if fk.trap_type == "BULL_TRAP" else "belowBar",
+                "color": "#f59e0b",
+                "shape": "circle",
+                "text": "TRAP",
+            }
+        )
+    if decision.decision in {"BUY", "SELL"} and candles:
+        markers.append(
+            {
+                "time": candles[-1].time,
+                "position": "belowBar" if decision.decision == "BUY" else "aboveBar",
+                "color": "#22c55e" if decision.decision == "BUY" else "#f43f5e",
+                "shape": "arrowUp" if decision.decision == "BUY" else "arrowDown",
+                "text": decision.decision,
+            }
+        )
+
+    # Key horizontal levels (PDH/PDL, Sessions, Active SL/TP)
+    key_levels: List[Dict[str, Any]] = []
+    slv = structure.session_levels
+    if slv.prev_day_high:
+        key_levels.append({"label": "PDH", "price": slv.prev_day_high, "color": "#f59e0b", "lineStyle": "dotted"})
+    if slv.prev_day_low:
+        key_levels.append({"label": "PDL", "price": slv.prev_day_low, "color": "#f59e0b", "lineStyle": "dotted"})
+    if slv.prev_london_high:
+        key_levels.append({"label": "LDN H", "price": slv.prev_london_high, "color": "#38bdf8", "lineStyle": "dotted"})
+    if slv.prev_london_low:
+        key_levels.append({"label": "LDN L", "price": slv.prev_london_low, "color": "#38bdf8", "lineStyle": "dotted"})
+    if decision.stop_loss:
+        key_levels.append({"label": "SL", "price": decision.stop_loss, "color": "#f43f5e", "lineStyle": "solid"})
+    if decision.take_profit_1:
+        key_levels.append({"label": "TP1", "price": decision.take_profit_1, "color": "#22c55e", "lineStyle": "solid"})
+    if decision.take_profit and decision.take_profit != decision.take_profit_1:
+        key_levels.append({"label": "TP2", "price": decision.take_profit, "color": "#10b981", "lineStyle": "dashed"})
+    if manipulation.in_manipulation_zone and manipulation.zone_high and manipulation.zone_low:
+        key_levels.append({"label": "MANIP H", "price": manipulation.zone_high, "color": "#a855f7", "lineStyle": "dashed"})
+        key_levels.append({"label": "MANIP L", "price": manipulation.zone_low, "color": "#a855f7", "lineStyle": "dashed"})
+
+    payload = {
+        "timeframe": timeframe.value,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "market_structure": structure.model_dump(),
+        "support_resistance": sr.model_dump(),
+        "breakout": breakouts.model_dump(),
+        "retest": retest.model_dump(),
+        "fakeout": fakeout.model_dump(),
+        "manipulation": manipulation.model_dump(),
+        "regime": regime.model_dump(),
+        "ml_forecast": ml_forecast.model_dump(),
+        "deep_unsupervised": deep_unsup.model_dump(),
+        "learner": learner.model_dump(),
+        "anomaly": anomaly.model_dump(),
+        "mtf": mtf.model_dump(),
+        "fundamentals": fundamentals.model_dump(),
+        "decision": decision.model_dump(),
+        "backtest_summary": bt.model_dump(),
+        "chart_markers": markers,
+        "key_levels": key_levels,
+    }
+    _analysis_cache[cache_key] = (datetime.now(timezone.utc).timestamp(), payload)
+    if len(_analysis_cache) > 16:
+        _analysis_cache.clear()
+    return payload
+
+
