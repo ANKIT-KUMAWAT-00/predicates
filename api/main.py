@@ -252,3 +252,56 @@ async def get_full_analysis(
         asyncio.to_thread(run_deep_unsupervised, closed_candles, timeframe, assumed_spread),
     )
 
+    # Extract current 6D feature vector & run persistent Mistake-Memory Learner
+    curr_features = [0.5, 0.0, 0.0, 0.0, 0.5, 2.0]
+    if len(closed_candles) >= 25:
+        ind_df = compute_indicators_df(candles_to_dataframe(closed_candles))
+        curr_features = build_setup_feature_vector(
+            ind_df,
+            len(ind_df) - 1,
+            sr.nearest_resistance.low if sr.nearest_resistance else None,
+            sr.nearest_support.high if sr.nearest_support else None,
+        )
+    learner = await evaluate_and_learn(
+        storage=storage,
+        provider=market_manager.active_provider_id,
+        symbol=market_manager.active_symbol,
+        candles=closed_candles,
+        timeframe=timeframe,
+        current_features=curr_features,
+        nearest_sup_price=sr.nearest_support.high if sr.nearest_support else None,
+        nearest_res_price=sr.nearest_resistance.low if sr.nearest_resistance else None,
+    )
+
+    # Run causal OOS walk-forward calibration if enough candles exist
+    bt = run_walk_forward_backtest(closed_candles, timeframe, spread=assumed_spread)
+    oos_cal = {
+        "total_trades": bt.overall.total_trades,
+        "win_rate": bt.overall.win_rate,
+        "profit_factor": bt.overall.profit_factor,
+        "spread_cost": bt.spread_assumed,
+    }
+
+    curr_price = candles[-1].close if candles else (q.mid if q else 0.0)
+    atr14 = float(overlays.get("latest", {}).get("atr14") or 1.0)
+    decision = evaluate_decision(
+        current_price=curr_price,
+        atr14=atr14,
+        indicators_latest=overlays.get("latest", {}),
+        structure=structure,
+        sr=sr,
+        breakout=breakouts,
+        retest=retest,
+        fakeout=fakeout,
+        regime=regime,
+        anomaly=anomaly,
+        mtf=mtf,
+        fundamentals=fundamentals,
+        quote=q,
+        oos_calibration=oos_cal,
+        ml_forecast=ml_forecast,
+        manipulation=manipulation,
+        learner=learner,
+        deep_unsupervised=deep_unsup,
+    )
+
