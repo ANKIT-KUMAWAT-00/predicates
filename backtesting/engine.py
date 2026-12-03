@@ -217,3 +217,42 @@ def run_walk_forward_backtest(
                     exit_reason = "TP"
                     break
 
+        if exit_reason == "TIME_STOP":
+            exit_px = (closes[exit_idx] - half_sp - slippage) if side == "BUY" else (closes[exit_idx] + half_sp + slippage)
+
+        raw_pnl = (exit_px - entry_px) if side == "BUY" else (entry_px - exit_px)
+        net_pnl = raw_pnl - commission
+
+        trades.append(
+            BacktestTrade(
+                side=side,
+                entry_time=int(times[entry_idx]),
+                exit_time=int(times[exit_idx]),
+                entry_price=round(entry_px, 2),
+                exit_price=round(exit_px, 2),
+                sl=round(sl_px, 2),
+                tp=round(tp_px, 2),
+                pnl_net=round(net_pnl, 2),
+                duration_bars=max(1, exit_idx - entry_idx + 1),
+                regime_bucket=bucket,
+                fold=fold_idx,
+                exit_reason=exit_reason,
+            )
+        )
+        i = exit_idx + 1
+
+    normal_trades = [t for t in trades if t.regime_bucket == "NORMAL"]
+    shock_trades = [t for t in trades if t.regime_bucket == "HIGH_VOL_SHOCK"]
+
+    return WalkForwardBacktestOutput(
+        timeframe=timeframe.value,
+        total_bars_tested=n - warmup,
+        walk_forward_folds=n_folds,
+        spread_assumed=spread,
+        commission_per_trade=commission,
+        slippage_assumed=slippage,
+        overall=_compute_metrics("Overall Walk-Forward", trades),
+        normal_periods=_compute_metrics("Normal Periods", normal_trades),
+        high_vol_news_periods=_compute_metrics("High-Vol / News Periods", shock_trades),
+        recent_trades=trades[-20:],
+    )
