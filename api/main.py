@@ -99,3 +99,57 @@ async def list_providers():
     }
 
 
+@app.post("/api/v1/provider")
+async def switch_provider(payload: SwitchProviderRequest):
+    try:
+        status = await market_manager.switch_provider(payload.provider_id, payload.symbol)
+        return {"ok": True, "status": status.model_dump()}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/quote")
+async def get_latest_quote():
+    return {
+        "quote": market_manager.last_quote.model_dump() if market_manager.last_quote else None,
+        "spot_reference": (
+            market_manager.spot_reference_quote.model_dump()
+            if market_manager.spot_reference_quote
+            else None
+        ),
+        "status": market_manager.get_status().model_dump(),
+    }
+
+
+@app.get("/api/v1/candles")
+async def get_candles(
+    timeframe: Timeframe = Query(Timeframe.M5),
+    limit: int = Query(500, ge=10, le=2000),
+    provider_id: Optional[str] = Query(None),
+    symbol: Optional[str] = Query(None),
+    refresh: bool = Query(False),
+):
+    try:
+        candles, quality = await market_manager.get_candles(
+            timeframe=timeframe,
+            limit=limit,
+            provider_id=provider_id,
+            symbol=symbol,
+            force_refresh=refresh,
+        )
+        overlays = build_chart_overlays(candles)
+        return {
+            "provider": provider_id or market_manager.active_provider_id,
+            "symbol": symbol or market_manager.active_symbol,
+            "timeframe": timeframe.value,
+            "candles": [c.model_dump() for c in candles],
+            "quality": quality.model_dump(),
+            "indicators": overlays,
+            "status": market_manager.get_status().model_dump(),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch candles: {exc}") from exc
+
+
