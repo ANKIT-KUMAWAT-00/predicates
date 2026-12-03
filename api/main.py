@@ -153,3 +153,36 @@ async def get_candles(
         raise HTTPException(status_code=502, detail=f"Failed to fetch candles: {exc}") from exc
 
 
+@app.get("/api/v1/fundamentals")
+async def get_fundamentals(refresh: bool = Query(False)):
+    data = await get_cached_fundamentals(force=refresh)
+    return data.model_dump()
+
+
+@app.get("/api/v1/backtest")
+async def get_backtest(
+    timeframe: Timeframe = Query(Timeframe.M5),
+    limit: int = Query(500, ge=90, le=2000),
+    spread: Optional[float] = Query(None),
+):
+    candles, _ = await market_manager.get_candles(timeframe=timeframe, limit=limit)
+    q = market_manager.last_quote
+    assumed_spread = spread if spread is not None else (max(0.05, q.spread) if q and q.spread > 0 else 0.50)
+    fundamentals = await get_cached_fundamentals(force=False)
+    news_ts: List[int] = []
+    for ev in fundamentals.upcoming_events:
+        try:
+            dt = datetime.fromisoformat(ev.release_time_utc)
+            if ev.impact == "High":
+                news_ts.append(int(dt.timestamp()))
+        except Exception:
+            pass
+    bt = run_walk_forward_backtest(
+        candles=candles,
+        timeframe=timeframe,
+        spread=assumed_spread,
+        high_impact_timestamps=news_ts,
+    )
+    return bt.model_dump()
+
+
