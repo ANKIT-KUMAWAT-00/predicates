@@ -186,3 +186,69 @@ async def get_backtest(
     return bt.model_dump()
 
 
+@app.get("/api/v1/analysis")
+async def get_full_analysis(
+    timeframe: Timeframe = Query(Timeframe.M5),
+    limit: int = Query(400, ge=20, le=1500),
+    use_hdbscan: bool = Query(False),
+    force: bool = Query(False),
+):
+    # Fetch active timeframe + MTF timeframes (1m, 5m, 15m, 1h) in parallel
+    mtf_tfs = [Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.H1]
+    all_tfs = list(dict.fromkeys([timeframe] + mtf_tfs))
+
+    results = await asyncio.gather(
+        *(market_manager.get_candles(tf, limit=limit) for tf in all_tfs),
+        return_exceptions=True,
+    )
+    candles_by_tf: Dict[Timeframe, List[Candle]] = {}
+    for tf, res in zip(all_tfs, results):
+        if isinstance(res, Exception):
+            candles_by_tf[tf] = []
+        else:
+            candles_by_tf[tf] = res[0]
+
+    candles = candles_by_tf.get(timeframe, [])
+    # Anchor structure, S/R, ML, and learner on closed candles so live forming ticks don't shift targets!
+    closed_candles = candles[:-1] if len(candles) > 30 and not candles[-1].is_closed else candles
+    last_closed_ts = closed_candles[-1].time if closed_candles else 0
+    cache_key = (
+        market_manager.active_provider_id,
+        market_manager.active_symbol,
+        timeframe.value,
+        use_hdbscan,
+        last_closed_ts,
+        len(closed_candles),
+    )
+    now_ts = datetime.now(timezone.utc).timestamp()
+    if not force and cache_key in _analysis_cache:
+        cached_at, cached_payload = _analysis_cache[cache_key]
+        if (now_ts - cached_at) < 45.0:
+            return cached_payload
+    overlays = build_chart_overlays(candles)
+    structure = analyze_market_structure(closed_candles, timeframe)
+    sr = cluster_support_resistance(closed_candles, timeframe, swings=structure.swings, use_hdbscan=use_hdbscan)
+    breakouts = detect_breakouts(candles, sr.zones, timeframe)
+    retest = analyze_retest(candles, breakouts.latest_breakout, timeframe)
+    fakeout = detect_fakeouts(closed_candles, structure, breakouts, timeframe)
+    manipulation = detect_manipulation_zone(closed_candles, timeframe)
+    regime = analyze_market_regime(closed_candles, timeframe)
+    anomaly = detect_anomalies(closed_candles, timeframe)
+
+    mtf_structs = {
+        tf: analyze_market_structure(
+            (candles_by_tf.get(tf, [])[:-1] if len(candles_by_tf.get(tf, [])) > 30 and not candles_by_tf.get(tf, [])[-1].is_closed else candles_by_tf.get(tf, [])),
+            tf,
+        )
+        for tf in mtf_tfs
+    }
+    mtf = analyze_multi_timeframe(candles_by_tf, mtf_structs)
+    fundamentals = await get_cached_fundamentals(force=False)
+
+    q = market_manager.last_quote
+    assumed_spread = max(0.05, q.spread) if q and q.spread > 0 else 0.50
+    ml_forecast, deep_unsup = await asyncio.gather(
+        asyncio.to_thread(run_ml_forecaster, closed_candles, timeframe, assumed_spread),
+        asyncio.to_thread(run_deep_unsupervised, closed_candles, timeframe, assumed_spread),
+    )
+
