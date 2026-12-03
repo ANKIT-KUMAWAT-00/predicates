@@ -123,3 +123,52 @@ def run_walk_forward_backtest(
     df = pd.DataFrame([c.model_dump() for c in candles])
     ind = compute_indicators_df(df)
 
+    opens = ind["open"].to_numpy(dtype=float)
+    highs = ind["high"].to_numpy(dtype=float)
+    lows = ind["low"].to_numpy(dtype=float)
+    closes = ind["close"].to_numpy(dtype=float)
+    atrs = np.maximum(ind["atr14"].to_numpy(dtype=float), 0.2)
+    ema20 = ind["ema20"].to_numpy(dtype=float)
+    ema50 = ind["ema50"].to_numpy(dtype=float)
+    rsi = ind["rsi14"].to_numpy(dtype=float)
+    roc5 = ind["roc5"].to_numpy(dtype=float)
+    times = ind["time"].to_numpy(dtype=int)
+
+    n = len(df)
+    warmup = 50
+    usable = n - warmup - 2
+    fold_size = max(15, usable // max(1, n_folds))
+
+    news_set = set(high_impact_timestamps or [])
+    trades: List[BacktestTrade] = []
+
+    i = warmup
+    while i < n - 2:
+        fold_idx = min(n_folds, ((i - warmup) // fold_size) + 1)
+
+        # Causal ATR quantile & causal swing window strictly up to bar i (no look-ahead)
+        hist_atr = atrs[max(0, i - 50) : i + 1]
+        atr_p85 = float(np.percentile(hist_atr, 85))
+        is_news_window = any(abs(int(times[i]) - nt) <= 3600 for nt in news_set)
+        is_shock = bool(atrs[i] >= atr_p85 * 1.15 or is_news_window)
+        bucket: Literal["NORMAL", "HIGH_VOL_SHOCK"] = "HIGH_VOL_SHOCK" if is_shock else "NORMAL"
+
+        # Causal local resistance/support over prior [i-25 : i] (excluding i so breakout is causal)
+        prior_high = float(np.max(highs[i - 25 : i]))
+        prior_low = float(np.min(lows[i - 25 : i]))
+        atr_i = float(atrs[i])
+
+        # Causal EMA alignment + momentum breakout signal
+        bull_signal = (
+            closes[i] > prior_high
+            and closes[i] > ema20[i] > ema50[i]
+            and roc5[i] > 0.03
+            and 45.0 <= rsi[i] <= 74.0
+        )
+        bear_signal = (
+            closes[i] < prior_low
+            and closes[i] < ema20[i] < ema50[i]
+            and roc5[i] < -0.03
+            and 26.0 <= rsi[i] <= 55.0
+        )
+
