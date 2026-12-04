@@ -174,3 +174,61 @@ export interface AnalysisResponse {
       cusum_shift: boolean;
       iforest_anomaly: boolean;
       reasons: string[];
+    } | null;
+  };
+  retest: {
+    direction: string;
+    status: string;
+    breakout_level?: number | null;
+    candles_since_breakout: number;
+    distance_from_zone_atr?: number | null;
+    rejection_wick_ratio?: number | null;
+    volatility_state: string;
+    reasons: string[];
+  };
+  fakeout: {
+    risk_level: "LOW" | "MODERATE" | "HIGH" | "EXTREME";
+    trap_detected: string;
+    liquidity_sweeps_count: number;
+    sweep_guidance: string;
+    reasons: string[];
+  };
+  manipulation?: {
+    in_manipulation_zone: boolean;
+    zone_low?: number | null;
+    zone_high?: number | null;
+    efficiency_ratio: number;
+    wick_dominance: number;
+    manipulation_score: number;
+    escape_condition: string;
+    reasons: string[];
+  };
+  learner?: {
+    total_lessons: number;
+    db_live_lessons: number;
+    db_live_win_rate?: number | null;
+    learned_win_rate?: number | null;
+    learned_tp_atr: number;
+    learned_sl_atr: number;
+    mistake_veto_buy: boolean;
+    mistake_veto_sell: boolean;
+    buy_veto_reason: string;
+    sell_veto_reason: string;
+    recent_lessons: Array<{
+      side: string;
+      outcome: string;
+      mfe_atr: number;
+      mae_atr: number;
+      source: string;
+      note: string;
+    }>;
+    summary: string;
+  };
+  regime: {
+    regime: string;
+    hmm_state: number;
+    hmm_state_probabilities: number[];
+    hmm_entropy: number;
+    kmeans_cluster: number;
+    kmeans_label: string;
+    pca_explained_variance: number[];
