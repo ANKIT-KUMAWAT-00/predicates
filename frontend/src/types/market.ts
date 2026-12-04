@@ -349,3 +349,66 @@ export interface AnalysisResponse {
   };
   decision: {
     decision: "BUY" | "SELL" | "WAIT" | "NO TRADE";
+    current_regime: string;
+    market_structure: string;
+    support_resistance_summary: string;
+    breakout_confirmation: string;
+    retest_confirmation: string;
+    fakeout_risk: string;
+    manipulation_status?: string;
+    momentum_status: string;
+    mtf_alignment: string;
+    news_risk: string;
+    breaking_news_focus?: string;
+    speech_focus?: string;
+    spread_conditions: string;
+    ml_forecast_summary?: string;
+    deep_latent_summary?: string;
+    learning_summary?: string;
+    entry_zone_low?: number | null;
+    entry_zone_high?: number | null;
+    invalidation_level?: number | null;
+    stop_loss?: number | null;
+    take_profit?: number | null;
+    take_profit_1?: number | null;
+    risk_reward_ratio?: number | null;
+    buy_plan?: {
+      side: "BUY" | "SELL";
+      status: "ACTIVE" | "STANDBY";
+      trigger_condition: string;
+      entry_zone_low: number;
+      entry_zone_high: number;
+      stop_loss: number;
+      take_profit: number;
+      take_profit_1?: number | null;
+      risk_reward_ratio: number;
+    } | null;
+    sell_plan?: {
+      side: "BUY" | "SELL";
+      status: "ACTIVE" | "STANDBY";
+      trigger_condition: string;
+      entry_zone_low: number;
+      entry_zone_high: number;
+      stop_loss: number;
+      take_profit: number;
+      take_profit_1?: number | null;
+      risk_reward_ratio: number;
+    } | null;
+    reasons_for: string[];
+    reasons_against: string[];
+    oos_calibrated_win_rate?: number | null;
+    oos_sample_size: number;
+    calibration_note: string;
+  };
+  backtest_summary: {
+    total_bars_tested: number;
+    walk_forward_folds: number;
+    spread_assumed: number;
+    overall: BacktestPeriodMetrics;
+    normal_periods: BacktestPeriodMetrics;
+    high_vol_news_periods: BacktestPeriodMetrics;
+  };
+  chart_markers: ChartMarker[];
+  key_levels: KeyLevelLine[];
+}
+
