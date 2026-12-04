@@ -112,3 +112,65 @@ export interface ChartMarker {
   text: string;
 }
 
+export interface KeyLevelLine {
+  label: string;
+  price: number;
+  color: string;
+  lineStyle?: "solid" | "dashed" | "dotted";
+}
+
+export interface AnalysisResponse {
+  timeframe: string;
+  generated_at_utc: string;
+  market_structure: {
+    timeframe: string;
+    trend_structure: "BULLISH" | "BEARISH" | "RANGING";
+    sequence: string[];
+    liquidity_sweeps: Array<{
+      time: number;
+      side: string;
+      swept_level: number;
+      wick_extreme: number;
+      close_price: number;
+      note: string;
+    }>;
+    supply_demand_zones: Array<{
+      id: string;
+      zone_type: string;
+      low: number;
+      high: number;
+      impulse_atr: number;
+      mitigated: boolean;
+    }>;
+    session_levels: {
+      prev_day_high?: number | null;
+      prev_day_low?: number | null;
+      prev_asian_high?: number | null;
+      prev_asian_low?: number | null;
+      prev_london_high?: number | null;
+      prev_london_low?: number | null;
+      prev_ny_high?: number | null;
+      prev_ny_low?: number | null;
+    };
+    summary: string;
+  };
+  support_resistance: {
+    method: string;
+    current_price: number;
+    atr14: number;
+    zones: SRZone[];
+    nearest_support?: SRZone | null;
+    nearest_resistance?: SRZone | null;
+  };
+  breakout: {
+    active_status: string;
+    summary: string;
+    latest_breakout?: {
+      direction: string;
+      status: string;
+      level_price: number;
+      atr_distance: number;
+      body_to_wick_ratio: number;
+      cusum_shift: boolean;
+      iforest_anomaly: boolean;
+      reasons: string[];
