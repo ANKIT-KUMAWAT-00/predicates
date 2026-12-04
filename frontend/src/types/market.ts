@@ -412,3 +412,57 @@ export interface AnalysisResponse {
   key_levels: KeyLevelLine[];
 }
 
+export interface NewsArticle {
+  title: string;
+  source: string;
+  url: string;
+  published_utc: string;
+  published_ist: string;
+  age_minutes: number;
+  is_breaking: boolean;
+  extracted_summary: string;
+  scraped_full_article: boolean;
+  impact: "BULLISH_FOR_GOLD" | "BEARISH_FOR_GOLD" | "MIXED_VOLATILITY" | "NEUTRAL";
+  impact_score: number;
+  causal_drivers: string[];
+  expected_market_effect: string;
+}
+
+export interface SpeechItem {
+  title: string;
+  speaker_or_source: string;
+  category: "FED_SPEECH" | "FED_TESTIMONY" | "US_POLICY_REMARKS";
+  url: string;
+  published_ist: string;
+  age_hours: number;
+  is_recent: boolean;
+  policy_tone: "HAWKISH" | "DOVISH" | "MIXED_VOLATILITY" | "NEUTRAL";
+  gold_impact: "BEARISH_FOR_GOLD" | "BULLISH_FOR_GOLD" | "MIXED_VOLATILITY" | "NEUTRAL";
+  impact_score: number;
+  excerpt: string;
+  scraped_transcript: boolean;
+  expected_market_effect: string;
+}
+
+export interface MacroMetric {
+  symbol: string;
+  name: string;
+  value?: number | null;
+  change_pct?: number | null;
+  unit: string;
+  gold_bias: string;
+  status: "VERIFIED" | "UNAVAILABLE";
+  last_update_ist?: string | null;
+  note: string;
+}
+
+export interface BacktestPeriodMetrics {
+  label: string;
+  total_trades: number;
+  win_rate: number;
+  profit_factor: number;
+  max_drawdown_pct: number;
+  expectancy_usd: number;
+  avg_trade_duration_bars: number;
+  net_pnl_usd: number;
+}
