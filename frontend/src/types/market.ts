@@ -290,3 +290,62 @@ export interface AnalysisResponse {
     autoencoder_anomaly_now: boolean;
     current_iforest_score: number;
     current_ae_mse: number;
+    ae_threshold_p95: number;
+    recent_anomalies: Array<{ time: number; reason: string }>;
+    summary: string;
+  };
+  mtf: {
+    biases: Array<{
+      timeframe: string;
+      role: string;
+      structure: string;
+      last_sequence: string[];
+    }>;
+    alignment_state: string;
+    conflict_detected: boolean;
+    higher_tf_bias: string;
+    lower_tf_bias: string;
+    explanation: string;
+  };
+  fundamentals: {
+    dxy: MacroMetric;
+    us10y_nominal: MacroMetric;
+    us10y_real_yield: MacroMetric;
+    macro_bias_for_gold: string;
+    high_impact_news_within_60m: boolean;
+    upcoming_events: Array<{
+      title: string;
+      country: string;
+      impact: string;
+      release_time_ist: string;
+      is_upcoming: boolean;
+      previous: string;
+      forecast: string;
+      actual: string;
+      expected_gold_impact: string;
+      data_status: string;
+    }>;
+    fed_announcements: Array<{ title: string; published_ist: string; link: string }>;
+    news?: {
+      sentiment: "BULLISH" | "BEARISH" | "MIXED" | "NEUTRAL";
+      sentiment_score: number;
+      breaking_news_active: boolean;
+      breaking_focus?: NewsArticle | null;
+      articles: NewsArticle[];
+      summary: string;
+      last_refresh_ist: string;
+    } | null;
+    speeches?: {
+      overall_tone: "HAWKISH" | "DOVISH" | "MIXED_VOLATILITY" | "NEUTRAL";
+      tone_score: number;
+      recent_speech_active: boolean;
+      top_speech?: SpeechItem | null;
+      speeches: SpeechItem[];
+      summary: string;
+      last_refresh_ist: string;
+    } | null;
+    last_refresh_ist: string;
+    limitations: string;
+  };
+  decision: {
+    decision: "BUY" | "SELL" | "WAIT" | "NO TRADE";
