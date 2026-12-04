@@ -55,3 +55,60 @@ export interface ProviderInfo {
   unavailable_reason?: string | null;
 }
 
+export interface ProviderRuntimeStatus {
+  active_provider: string;
+  active_provider_name: string;
+  symbol: string;
+  connection_state: ConnectionState;
+  last_update_ms?: number | null;
+  last_update_iso?: string | null;
+  age_seconds?: number | null;
+  error_message?: string | null;
+  limitations: string;
+  is_spot_xauusd: boolean;
+  available_providers: ProviderInfo[];
+  spot_reference_quote?: QuoteTick | null;
+}
+
+export interface IndicatorPoint {
+  time: number;
+  value: number;
+}
+
+export interface ChartOverlays {
+  ema20: IndicatorPoint[];
+  ema50: IndicatorPoint[];
+  ema200: IndicatorPoint[];
+  vwap: IndicatorPoint[];
+  bb_upper: IndicatorPoint[];
+  bb_lower: IndicatorPoint[];
+  rsi14: IndicatorPoint[];
+  atr14: IndicatorPoint[];
+  latest: Record<string, number | null>;
+}
+
+export interface SRZone {
+  id: string;
+  zone_type: "support" | "resistance" | "pivot";
+  low: number;
+  high: number;
+  center: number;
+  touches: number;
+  rejection_strength: number;
+  historical_reaction_atr: number;
+  distance_pct: number;
+  recency_score: number;
+  timeframe: string;
+  score: number;
+  last_touch_time: number;
+  clustering_method: string;
+}
+
+export interface ChartMarker {
+  time: number;
+  position: "aboveBar" | "belowBar" | "inBar";
+  color: string;
+  shape: "arrowUp" | "arrowDown" | "circle" | "square";
+  text: string;
+}
+
