@@ -421,3 +421,38 @@ async def get_full_analysis(
     return payload
 
 
+@app.websocket("/ws/market")
+async def ws_market(websocket: WebSocket):
+    await websocket.accept()
+    queue = market_manager.subscribe()
+    try:
+        await websocket.send_json(
+            {
+                "type": "snapshot",
+                "quote": market_manager.last_quote.model_dump() if market_manager.last_quote else None,
+                "spot_reference": (
+                    market_manager.spot_reference_quote.model_dump()
+                    if market_manager.spot_reference_quote
+                    else None
+                ),
+                "status": market_manager.get_status().model_dump(),
+            }
+        )
+
+        async def _reader():
+            while True:
+                msg = await websocket.receive_text()
+                if msg == "ping":
+                    await websocket.send_json({"type": "pong"})
+
+        reader_task = asyncio.create_task(_reader())
+        try:
+            while True:
+                event = await queue.get()
+                await websocket.send_json(event)
+        finally:
+            reader_task.cancel()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        market_manager.unsubscribe(queue)
