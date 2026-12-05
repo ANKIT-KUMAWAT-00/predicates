@@ -99,3 +99,90 @@ export const LiveChart: React.FC<LiveChartProps> = ({
     lastPushedTimeRef.current = null;
     prevLengthRef.current = 0;
 
+    const chart = createChart(el, {
+      layout: {
+        background: { type: ColorType.Solid, color: "#0b0e14" },
+        textColor: "#94a3b8",
+        fontSize: 11,
+      },
+      grid: {
+        vertLines: { color: "#151c29" },
+        horzLines: { color: "#151c29" },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: "#475569", labelBackgroundColor: "#1e293b" },
+        horzLine: { color: "#475569", labelBackgroundColor: "#1e293b" },
+      },
+      rightPriceScale: {
+        borderColor: "#1e2636",
+        scaleMargins: { top: 0.08, bottom: 0.22 },
+      },
+      timeScale: {
+        borderColor: "#1e2636",
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 8,
+        barSpacing: 8,
+      },
+      handleScroll: true,
+      handleScale: true,
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: "#10b981",
+      downColor: "#ef4444",
+      borderVisible: false,
+      wickUpColor: "#10b981",
+      wickDownColor: "#ef4444",
+      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
+
+    const volumeSeries = chart.addHistogramSeries({
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+    });
+    volumeSeries.priceScale().applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+    });
+
+    const ema20 = chart.addLineSeries({
+      color: "#38bdf8",
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const ema50 = chart.addLineSeries({
+      color: "#f59e0b",
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const ema200 = chart.addLineSeries({
+      color: "#a855f7",
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const vwap = chart.addLineSeries({
+      color: "#ec4899",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const bbUpper = chart.addLineSeries({
+      color: "rgba(148, 163, 184, 0.45)",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const bbLower = chart.addLineSeries({
+      color: "rgba(148, 163, 184, 0.45)",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+
