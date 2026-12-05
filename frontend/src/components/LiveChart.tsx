@@ -186,3 +186,43 @@ export const LiveChart: React.FC<LiveChartProps> = ({
       lastValueVisible: false,
     });
 
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time) {
+        setHovered(null);
+        return;
+      }
+      const ts = Number(param.time);
+      const found = candleMapRef.current.get(ts);
+      if (found) {
+        setHovered({
+          time: found.time,
+          open: found.open,
+          high: found.high,
+          low: found.low,
+          close: found.close,
+          volume: found.volume,
+          tickCount: found.tick_count,
+        });
+      }
+    });
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          chart.applyOptions({ width, height });
+        }
+      }
+    });
+    ro.observe(el);
+
+    chartRef.current = chart;
+    candleSeriesRef.current = candleSeries;
+    volumeSeriesRef.current = volumeSeries;
+    ema20Ref.current = ema20;
+    ema50Ref.current = ema50;
+    ema200Ref.current = ema200;
+    vwapRef.current = vwap;
+    bbUpperRef.current = bbUpper;
+    bbLowerRef.current = bbLower;
+
