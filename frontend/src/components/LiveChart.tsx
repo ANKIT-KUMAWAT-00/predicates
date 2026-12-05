@@ -226,3 +226,62 @@ export const LiveChart: React.FC<LiveChartProps> = ({
     bbUpperRef.current = bbUpper;
     bbLowerRef.current = bbLower;
 
+    return () => {
+      ro.disconnect();
+      chart.remove();
+      chartRef.current = null;
+      candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+      prevSeriesKeyRef.current = "";
+      prevFirstTimeRef.current = null;
+      lastPushedTimeRef.current = null;
+      prevLengthRef.current = 0;
+    };
+  }, []);
+
+  useEffect(() => {
+    const cs = candleSeriesRef.current;
+    const vs = volumeSeriesRef.current;
+    if (!cs || !vs) return;
+
+    if (candles.length === 0) {
+      cs.setData([]);
+      vs.setData([]);
+      lastPushedTimeRef.current = null;
+      prevLengthRef.current = 0;
+      return;
+    }
+
+    const seriesKey = `${symbol}:${timeframe}`;
+    const firstTime = candles[0].time;
+    const lastBar = candles[candles.length - 1];
+    const lastPushed = lastPushedTimeRef.current;
+
+    const fullReload =
+      prevSeriesKeyRef.current !== seriesKey ||
+      prevFirstTimeRef.current !== firstTime ||
+      lastPushed === null ||
+      lastBar.time < lastPushed ||
+      Math.abs(candles.length - prevLengthRef.current) > 1;
+
+    if (fullReload) {
+      const cData: CandlestickData<Time>[] = candles.map((c) => ({
+        time: c.time as UTCTimestamp,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+      }));
+      const vData = candles.map((c) => ({
+        time: c.time as UTCTimestamp,
+        value: c.volume,
+        color: c.close >= c.open ? "rgba(16, 185, 129, 0.35)" : "rgba(239, 68, 68, 0.35)",
+      }));
+      cs.setData(cData);
+      vs.setData(vData);
+      if (prevSeriesKeyRef.current !== seriesKey) {
+        chartRef.current?.timeScale().fitContent();
+      }
+      prevSeriesKeyRef.current = seriesKey;
+      prevFirstTimeRef.current = firstTime;
+      lastPushedTimeRef.current = lastBar.time;
