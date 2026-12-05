@@ -96,3 +96,53 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
   };
 
+  return (
+    <header className="border-b border-[#1e2636] bg-[#111622] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Symbol, Live Price, Bid/Ask/Spread */}
+        <div className="flex flex-wrap items-center gap-4 min-w-0">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <span className="text-sm font-bold tracking-wide text-slate-100">
+              {status?.symbol || "XAUUSD"}
+            </span>
+            <StatusBadge state={connState} />
+            <span
+              className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                wsConnected
+                  ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                  : "bg-slate-700/40 text-slate-400 border border-slate-600/40"
+              }`}
+            >
+              WS {wsConnected ? "ON" : "OFF"}
+            </span>
+          </div>
+
+          {/* Active Feed Quote */}
+          <div className="flex items-center gap-3 text-xs tabular-nums">
+            <div>
+              <span className="text-slate-400 mr-1">MID</span>
+              <span className="text-base font-bold text-amber-300">
+                {quote ? quote.mid.toFixed(2) : "—"}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 mr-1">BID</span>
+              <span className="font-semibold text-emerald-400">
+                {quote ? quote.bid.toFixed(2) : "—"}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 mr-1">ASK</span>
+              <span className="font-semibold text-rose-400">
+                {quote ? quote.ask.toFixed(2) : "—"}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 mr-1">SPREAD</span>
+              <span className="font-semibold text-slate-200">
+                {quote ? `${quote.spread.toFixed(2)} (${quote.spread_bps.toFixed(1)} bps)` : "—"}
+              </span>
+            </div>
+          </div>
+
