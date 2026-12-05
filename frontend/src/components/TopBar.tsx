@@ -200,3 +200,53 @@ export const TopBar: React.FC<TopBarProps> = ({
             ))}
           </select>
 
+          <form onSubmit={handleApplySymbol} className="flex items-center gap-1">
+            <input
+              type="text"
+              value={customSymbol}
+              onChange={(e) => setCustomSymbol(e.target.value)}
+              placeholder={status?.symbol || "XAUUSD / GOLD"}
+              aria-label="Broker symbol override"
+              className="w-28 rounded border border-[#2a344a] bg-[#0e131e] px-2 py-1 text-xs text-slate-200 placeholder:text-slate-500"
+            />
+            <button
+              type="submit"
+              disabled={switching || !customSymbol.trim()}
+              className="rounded border border-[#2a344a] bg-[#171d2c] px-2 py-1 text-xs text-slate-200 hover:bg-[#222b40] disabled:opacity-40"
+            >
+              Set
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            title="Reload historical candles and analysis"
+            className="inline-flex items-center gap-1 rounded border border-[#2a344a] bg-[#171d2c] px-2 py-1 text-xs text-slate-200 hover:bg-[#222b40]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Sync
+          </button>
+
+          <div className="text-[11px] text-slate-400 tabular-nums">
+            <span>Updated: </span>
+            <span className="text-slate-200">{formatIST(status?.last_update_iso)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Explicit provider limitations / proxy disclosure bar */}
+      {status?.limitations && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1a2232] pt-1 text-[11px] text-slate-400">
+          <span>
+            <strong className="text-slate-300">Feed:</strong> {status.active_provider_name} —{" "}
+            {status.limitations}
+          </span>
+          {status.error_message && (
+            <span className="text-rose-400">Error: {status.error_message}</span>
+          )}
+        </div>
+      )}
+    </header>
+  );
+};
