@@ -146,3 +146,57 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           </div>
 
+          {/* Spot XAU/USD Reference when viewing proxy */}
+          {!status?.is_spot_xauusd && spotRef && (
+            <div className="hidden xl:flex items-center gap-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] tabular-nums">
+              <span className="font-semibold text-amber-300">Ref Spot XAU/USD:</span>
+              <span className="text-emerald-300">{spotRef.bid.toFixed(2)}</span>
+              <span className="text-slate-400">/</span>
+              <span className="text-rose-300">{spotRef.ask.toFixed(2)}</span>
+              {quote && (
+                <span className="text-slate-400">
+                  ({spotRef.mid - quote.mid >= 0 ? "+" : ""}
+                  {(spotRef.mid - quote.mid).toFixed(2)} vs chart)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Center: Timeframes */}
+        <div className="flex items-center gap-1" role="group" aria-label="Chart timeframe">
+          {TIMEFRAMES.map((tf) => (
+            <button
+              key={tf}
+              type="button"
+              onClick={() => onTimeframeChange(tf)}
+              className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
+                timeframe === tf
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-[#171d2c] text-slate-300 hover:bg-[#1e2638]"
+              }`}
+            >
+              {tf.toUpperCase()}
+            </button>
+          ))}
+        </div>
+
+        {/* Right: Provider Selector, Symbol Override, Last Update */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="sr-only" htmlFor="provider-select">
+            Market Data Provider
+          </label>
+          <select
+            id="provider-select"
+            value={activeProvider}
+            disabled={switching}
+            onChange={handleProviderSelect}
+            className="rounded border border-[#2a344a] bg-[#0e131e] px-2 py-1 text-xs text-slate-200"
+          >
+            {(status?.available_providers || []).map((p) => (
+              <option key={p.id} value={p.id} disabled={!p.is_available}>
+                {p.name} {!p.is_available ? "(Unavailable)" : ""}
+              </option>
+            ))}
+          </select>
+
