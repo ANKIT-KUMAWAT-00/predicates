@@ -44,3 +44,55 @@ function StatusBadge({ state }: { state: ConnectionState }) {
   );
 }
 
+function formatIST(iso?: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(new Date(iso)) + " IST";
+  } catch {
+    return iso;
+  }
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  status,
+  quote,
+  timeframe,
+  onTimeframeChange,
+  onSwitchProvider,
+  onRefresh,
+  wsConnected,
+}) => {
+  const [customSymbol, setCustomSymbol] = useState("");
+  const [switching, setSwitching] = useState(false);
+
+  const activeProvider = status?.active_provider ?? "—";
+  const spotRef = status?.spot_reference_quote ?? null;
+  const connState: ConnectionState = status?.connection_state ?? "DISCONNECTED";
+
+  const handleProviderSelect = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const pid = e.target.value;
+    setSwitching(true);
+    try {
+      await onSwitchProvider(pid, customSymbol.trim() || undefined);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const handleApplySymbol = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!status?.active_provider || !customSymbol.trim()) return;
+    setSwitching(true);
+    try {
+      await onSwitchProvider(status.active_provider, customSymbol.trim());
+    } finally {
+      setSwitching(false);
+    }
+  };
+
