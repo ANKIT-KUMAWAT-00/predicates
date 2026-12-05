@@ -285,3 +285,59 @@ export const LiveChart: React.FC<LiveChartProps> = ({
       prevSeriesKeyRef.current = seriesKey;
       prevFirstTimeRef.current = firstTime;
       lastPushedTimeRef.current = lastBar.time;
+      prevLengthRef.current = candles.length;
+    } else {
+      // Only update bars >= lastPushedTime (handles active bar tick & 1-bar rollover safely)
+      const tailStart = Math.max(0, candles.length - 2);
+      for (let i = tailStart; i < candles.length; i++) {
+        const c = candles[i];
+        if (c.time < (lastPushedTimeRef.current ?? -Infinity)) {
+          continue;
+        }
+        cs.update({
+          time: c.time as UTCTimestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        });
+        vs.update({
+          time: c.time as UTCTimestamp,
+          value: c.volume,
+          color: c.close >= c.open ? "rgba(16, 185, 129, 0.35)" : "rgba(239, 68, 68, 0.35)",
+        });
+        lastPushedTimeRef.current = c.time;
+      }
+      prevLengthRef.current = candles.length;
+    }
+  }, [candles, symbol, timeframe]);
+
+  // Indicator overlays
+  useEffect(() => {
+    const mapPts = (pts?: { time: number; value: number }[]) =>
+      (pts || []).map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
+
+    ema20Ref.current?.setData(enabledOverlays.ema20 ? mapPts(overlays?.ema20) : []);
+    ema50Ref.current?.setData(enabledOverlays.ema50 ? mapPts(overlays?.ema50) : []);
+    ema200Ref.current?.setData(enabledOverlays.ema200 ? mapPts(overlays?.ema200) : []);
+    vwapRef.current?.setData(enabledOverlays.vwap ? mapPts(overlays?.vwap) : []);
+    bbUpperRef.current?.setData(enabledOverlays.bb ? mapPts(overlays?.bb_upper) : []);
+    bbLowerRef.current?.setData(enabledOverlays.bb ? mapPts(overlays?.bb_lower) : []);
+  }, [overlays, enabledOverlays]);
+
+  // Support/Resistance zones & Key Levels (PDH/PDL/Session)
+  useEffect(() => {
+    const cs = candleSeriesRef.current;
+    if (!cs) return;
+
+    for (const line of priceLinesRef.current) {
+      try {
+        cs.removePriceLine(line);
+      } catch {
+        // ignore stale handle
+      }
+    }
+    priceLinesRef.current = [];
+
+    if (!enabledOverlays.srZones) return;
+
