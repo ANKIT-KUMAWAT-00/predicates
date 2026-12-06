@@ -402,3 +402,55 @@ export const LiveChart: React.FC<LiveChartProps> = ({
     tickCount: candles[candles.length - 1].tick_count,
   } : null);
 
+  const toggle = (key: keyof typeof enabledOverlays) =>
+    setEnabledOverlays((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  return (
+    <section
+      aria-label="Live XAUUSD Candlestick Chart"
+      className="flex flex-col rounded-lg border border-[#1e2636] bg-[#0b0e14] min-w-0 h-full"
+    >
+      {/* Chart Toolbar & OHLCV Crosshair Readout */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e2636] bg-[#111622] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+          <span className="font-semibold text-slate-200">
+            {symbol} · {timeframe.toUpperCase()}
+          </span>
+          {activeBar ? (
+            <>
+              <span>
+                <span className="text-slate-500">O </span>
+                <span className="text-slate-200">{activeBar.open.toFixed(2)}</span>
+              </span>
+              <span>
+                <span className="text-slate-500">H </span>
+                <span className="text-emerald-400">{activeBar.high.toFixed(2)}</span>
+              </span>
+              <span>
+                <span className="text-slate-500">L </span>
+                <span className="text-rose-400">{activeBar.low.toFixed(2)}</span>
+              </span>
+              <span>
+                <span className="text-slate-500">C </span>
+                <span
+                  className={
+                    activeBar.close >= activeBar.open ? "text-emerald-400" : "text-rose-400"
+                  }
+                >
+                  {activeBar.close.toFixed(2)}
+                </span>
+              </span>
+              <span>
+                <span className="text-slate-500">Vol </span>
+                <span className="text-sky-300">{activeBar.volume.toFixed(2)}</span>
+              </span>
+              <span>
+                <span className="text-slate-500">Ticks </span>
+                <span className="text-slate-300">{activeBar.tickCount}</span>
+              </span>
+            </>
+          ) : (
+            <span className="text-slate-400">Waiting for candles...</span>
+          )}
+        </div>
+
