@@ -82,3 +82,65 @@ export const MLMonitorPanel: React.FC<MLMonitorPanelProps> = ({ analysis }) => {
         </div>
       )}
 
+      {/* Deep Unsupervised TCN-VAE + Contrastive BayesianGMM */}
+      {deep_unsupervised && (
+        <div className="rounded border border-[#2d2647] bg-[#0b0e14] p-2 text-[11px] tabular-nums space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-purple-300">
+              Deep TCN-VAE + BayesianGMM ({deep_unsupervised.latent_dim}D Latent)
+            </span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                deep_unsupervised.cluster_edge_verified
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : deep_unsupervised.cluster_archetype === "CHOP_MANIPULATION_CLUSTER"
+                  ? "bg-rose-500/20 text-rose-300"
+                  : "bg-slate-800 text-slate-300"
+              }`}
+            >
+              C#{deep_unsupervised.active_cluster} · {(deep_unsupervised.cluster_posterior_prob * 100).toFixed(0)}%
+            </span>
+          </div>
+          <div className="text-[10px] text-slate-200 font-semibold">
+            {deep_unsupervised.cluster_archetype.replaceAll("_", " ")}
+            {deep_unsupervised.is_novel_regime_shift && (
+              <span className="ml-2 text-amber-300">· NOVELTY SHIFT</span>
+            )}
+          </div>
+          <div className="text-[10px] text-slate-400">
+            Chop Rate: <strong className="text-slate-200">{(deep_unsupervised.cluster_chop_rate * 100).toFixed(0)}%</strong>
+            {" · "}Cluster MFE: <strong className="text-sky-300">{deep_unsupervised.cluster_median_mfe_atr.toFixed(2)} ATR</strong>
+            {" · "}VAE MSE: {deep_unsupervised.vae_recon_mse.toFixed(3)} / p95 {deep_unsupervised.vae_mse_p95.toFixed(3)}
+            {deep_unsupervised.cluster_oos_hit_rate !== null && deep_unsupervised.cluster_oos_hit_rate !== undefined
+              ? ` · OOS Hit: ${deep_unsupervised.cluster_oos_hit_rate}% (${deep_unsupervised.cluster_oos_samples})`
+              : ""}
+          </div>
+        </div>
+      )}
+
+      {/* Causal GBDT + PyTorch GRU Directional Forecaster */}
+      {ml_forecast && (
+        <div className="rounded border border-[#243047] bg-[#0b0e14] p-2 text-[11px] tabular-nums">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="font-bold text-slate-200">
+              GBDT + PyTorch GRU ({ml_forecast.horizon_bars}-bar)
+            </span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                ml_forecast.edge_verified
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {ml_forecast.edge_verified ? "EDGE VERIFIED" : ml_forecast.model_status}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 text-center mb-1">
+            <div className="rounded bg-[#111622] py-1">
+              <div className="text-[10px] text-slate-400">P(UP)</div>
+              <div className="font-bold text-emerald-400">{(ml_forecast.prob_up * 100).toFixed(0)}%</div>
+            </div>
+            <div className="rounded bg-[#111622] py-1">
+              <div className="text-[10px] text-slate-400">P(NEUT)</div>
+              <div className="font-bold text-slate-300">{(ml_forecast.prob_neutral * 100).toFixed(0)}%</div>
+            </div>
