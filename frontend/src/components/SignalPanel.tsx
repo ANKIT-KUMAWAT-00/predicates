@@ -87,3 +87,45 @@ export const SignalPanel: React.FC<SignalPanelProps> = ({ decision }) => {
         </div>
       </div>
 
+      {/* Actionable BUY & SELL Trigger Plans */}
+      {(decision.buy_plan || decision.sell_plan) && (
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Execution Triggers (When to BUY / SELL)
+          </div>
+          {[decision.buy_plan, decision.sell_plan].map((plan) => {
+            if (!plan) return null;
+            const isBuy = plan.side === "BUY";
+            const isActive = plan.status === "ACTIVE";
+            return (
+              <div
+                key={plan.side}
+                className={`rounded border p-2 text-[11px] tabular-nums ${
+                  isActive
+                    ? isBuy
+                      ? "border-emerald-500/60 bg-emerald-500/10"
+                      : "border-rose-500/60 bg-rose-500/10"
+                    : "border-[#1d273b] bg-[#0b0e14]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span
+                    className={`font-bold ${
+                      isBuy ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {isBuy ? "WHEN TO BUY" : "WHEN TO SELL"}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      isActive
+                        ? isBuy
+                          ? "bg-emerald-500/25 text-emerald-200"
+                          : "bg-rose-500/25 text-rose-200"
+                        : "bg-slate-800 text-slate-400"
+                    }`}
+                  >
+                    {plan.status} · 1:{plan.risk_reward_ratio.toFixed(1)}
+                  </span>
+                </div>
+                <div className="text-slate-200 mb-1">{plan.trigger_condition}</div>
