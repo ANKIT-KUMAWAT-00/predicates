@@ -251,3 +251,42 @@ export const MLMonitorPanel: React.FC<MLMonitorPanelProps> = ({ analysis }) => {
         </table>
       </div>
 
+      {/* Walk-Forward Backtest Summary */}
+      <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[10px] font-bold uppercase text-slate-400">
+            Walk-Forward Validation ({backtest_summary.walk_forward_folds} folds · sp{" "}
+            {backtest_summary.spread_assumed.toFixed(2)})
+          </span>
+          <span className="text-[10px] text-slate-500">
+            {backtest_summary.total_bars_tested} bars
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-1 text-[10px] tabular-nums">
+          {[
+            backtest_summary.overall,
+            backtest_summary.normal_periods,
+            backtest_summary.high_vol_news_periods,
+          ].map((m) => (
+            <div key={m.label} className="rounded bg-[#111622] p-1.5 border border-[#1c2538]">
+              <div className="text-slate-400 truncate">{m.label}</div>
+              <div className="font-semibold text-slate-100">
+                {m.total_trades}t · WR {m.win_rate.toFixed(0)}%
+              </div>
+              <div className="text-slate-400">
+                PF {m.profit_factor.toFixed(2)} · DD {m.max_drawdown_pct.toFixed(1)}%
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Regime Evidence */}
+      <ul className="space-y-0.5 text-[10px] text-slate-400 list-disc pl-4">
+        {regime.evidence.slice(0, 3).map((e, i) => (
+          <li key={i}>{e}</li>
+        ))}
+      </ul>
+    </section>
+  );
+};
