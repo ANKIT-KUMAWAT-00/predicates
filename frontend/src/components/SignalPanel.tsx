@@ -178,3 +178,41 @@ export const SignalPanel: React.FC<SignalPanelProps> = ({ decision }) => {
         ))}
       </dl>
 
+      {/* Supporting vs Opposing Reasons */}
+      {decision.reasons_for.length > 0 && (
+        <div>
+          <div className="text-[10px] font-semibold uppercase text-emerald-400 mb-1">
+            Supporting Evidence
+          </div>
+          <ul className="space-y-0.5 text-[11px] text-slate-300 list-disc pl-4">
+            {decision.reasons_for.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {decision.reasons_against.length > 0 && (
+        <div>
+          <div className="text-[10px] font-semibold uppercase text-rose-400 mb-1">
+            Risk & Opposing Factors
+          </div>
+          <ul className="space-y-0.5 text-[11px] text-slate-300 list-disc pl-4">
+            {decision.reasons_against.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Out-of-sample Calibration Notice */}
+      <div className="rounded border border-[#222d42] bg-[#0b0e14] px-2 py-1.5 text-[11px] text-slate-400">
+        <span className="font-semibold text-slate-300">OOS Calibration: </span>
+        {decision.oos_calibrated_win_rate !== null && decision.oos_calibrated_win_rate !== undefined
+          ? `${decision.oos_calibrated_win_rate}% (${decision.oos_sample_size} OOS trades) — `
+          : ""}
+        {decision.calibration_note}
+      </div>
+    </section>
+  );
+};
