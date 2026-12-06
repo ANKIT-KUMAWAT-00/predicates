@@ -454,3 +454,63 @@ export const LiveChart: React.FC<LiveChartProps> = ({
           )}
         </div>
 
+        {/* Indicator Toggles */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { k: "ema20" as const, label: "EMA20", color: "text-sky-300 border-sky-500/40" },
+            { k: "ema50" as const, label: "EMA50", color: "text-amber-300 border-amber-500/40" },
+            { k: "ema200" as const, label: "EMA200", color: "text-purple-300 border-purple-500/40" },
+            { k: "vwap" as const, label: "VWAP", color: "text-pink-300 border-pink-500/40" },
+            { k: "bb" as const, label: "BB(20,2)", color: "text-slate-300 border-slate-500/40" },
+            { k: "srZones" as const, label: "S/R Levels", color: "text-emerald-300 border-emerald-500/40" },
+          ].map(({ k, label, color }) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => toggle(k)}
+              aria-pressed={enabledOverlays[k]}
+              className={`rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                enabledOverlays[k]
+                  ? `${color} bg-white/5`
+                  : "border-[#252f42] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            className="rounded border border-[#252f42] bg-[#171d2c] px-2 py-0.5 text-[11px] text-slate-300 hover:bg-[#1f283d]"
+          >
+            Fit
+          </button>
+        </div>
+      </div>
+
+      {/* Lightweight Charts Canvas */}
+      <div className="relative flex-1 min-h-[420px]">
+        <div ref={containerRef} className="absolute inset-0" />
+        {candles.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-xs text-slate-400">
+            No historical bars yet for this feed — live candles will appear as ticks arrive.
+          </div>
+        )}
+      </div>
+
+      {/* Footer Quality Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2636] bg-[#111622] px-3 py-1 text-[11px] text-slate-400 tabular-nums">
+        <div className="flex items-center gap-3">
+          <span>Bars: {candles.length}</span>
+          <span>Missing Gaps: {quality?.missing_intervals ?? 0}</span>
+          <span>Deduped: {quality?.duplicates_removed ?? 0}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span>RSI(14): {overlays?.latest?.rsi14?.toFixed(1) ?? "—"}</span>
+          <span>ATR(14): {overlays?.latest?.atr14?.toFixed(2) ?? "—"}</span>
+          <span>MACD Hist: {overlays?.latest?.macd_hist?.toFixed(3) ?? "—"}</span>
+        </div>
+      </div>
+    </section>
+  );
+};
