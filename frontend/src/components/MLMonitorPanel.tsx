@@ -144,3 +144,46 @@ export const MLMonitorPanel: React.FC<MLMonitorPanelProps> = ({ analysis }) => {
               <div className="text-[10px] text-slate-400">P(NEUT)</div>
               <div className="font-bold text-slate-300">{(ml_forecast.prob_neutral * 100).toFixed(0)}%</div>
             </div>
+            <div className="rounded bg-[#111622] py-1">
+              <div className="text-[10px] text-slate-400">P(DOWN)</div>
+              <div className="font-bold text-rose-400">{(ml_forecast.prob_down * 100).toFixed(0)}%</div>
+            </div>
+          </div>
+          <div className="text-[10px] text-slate-400">
+            OOS Precision:{" "}
+            <strong className="text-slate-200">
+              {ml_forecast.oos_directional_precision !== null &&
+              ml_forecast.oos_directional_precision !== undefined
+                ? `${ml_forecast.oos_directional_precision}%`
+                : "N/A"}
+            </strong>{" "}
+            ({ml_forecast.oos_directional_signals} signals) · Drivers:{" "}
+            {ml_forecast.top_drivers.join(", ") || "—"}
+          </div>
+        </div>
+      )}
+
+      {/* HMM / K-Means / Anomaly / Change-points */}
+      <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">HMM Regime & Entropy</div>
+          <div className="font-semibold text-slate-100">
+            State #{regime.hmm_state} · H={regime.hmm_entropy.toFixed(2)}
+          </div>
+          <div className="text-[10px] text-slate-400">{regime.kmeans_label}</div>
+        </div>
+
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">IsolationForest & Autoencoder</div>
+          <div
+            className={`font-semibold ${
+              anomaly.is_anomalous_now ? "text-amber-300" : "text-emerald-300"
+            }`}
+          >
+            {anomaly.is_anomalous_now ? "ANOMALY FLAGGED" : "NORMAL"}
+          </div>
+          <div className="text-[10px] text-slate-400">
+            AE MSE {anomaly.current_ae_mse.toFixed(3)} / p95 {anomaly.ae_threshold_p95.toFixed(3)}
+          </div>
+        </div>
+
