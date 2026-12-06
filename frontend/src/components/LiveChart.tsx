@@ -341,3 +341,64 @@ export const LiveChart: React.FC<LiveChartProps> = ({
 
     if (!enabledOverlays.srZones) return;
 
+    for (const z of zones.slice(0, 6)) {
+      const isSup = z.zone_type === "support";
+      const isRes = z.zone_type === "resistance";
+      const color = isSup ? "#10b981" : isRes ? "#ef4444" : "#f59e0b";
+      const prefix = isSup ? "SUP" : isRes ? "RES" : "PIV";
+      const line = cs.createPriceLine({
+        price: z.center,
+        color,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `${prefix} (${z.touches}t · ${z.score.toFixed(0)})`,
+      });
+      priceLinesRef.current.push(line);
+    }
+
+    for (const lvl of keyLevels) {
+      const style =
+        lvl.lineStyle === "solid"
+          ? LineStyle.Solid
+          : lvl.lineStyle === "dotted"
+          ? LineStyle.Dotted
+          : LineStyle.Dashed;
+      const line = cs.createPriceLine({
+        price: lvl.price,
+        color: lvl.color,
+        lineWidth: 1,
+        lineStyle: style,
+        axisLabelVisible: true,
+        title: lvl.label,
+      });
+      priceLinesRef.current.push(line);
+    }
+  }, [zones, keyLevels, enabledOverlays.srZones]);
+
+  // Breakout / Retest / BUY / SELL markers
+  useEffect(() => {
+    const cs = candleSeriesRef.current;
+    if (!cs) return;
+    const sorted: SeriesMarker<Time>[] = [...markers]
+      .sort((a, b) => a.time - b.time)
+      .map((m) => ({
+        time: m.time as UTCTimestamp,
+        position: m.position,
+        color: m.color,
+        shape: m.shape,
+        text: m.text,
+      }));
+    cs.setMarkers(sorted);
+  }, [markers]);
+
+  const activeBar = hovered ?? (candles.length > 0 ? {
+    time: candles[candles.length - 1].time,
+    open: candles[candles.length - 1].open,
+    high: candles[candles.length - 1].high,
+    low: candles[candles.length - 1].low,
+    close: candles[candles.length - 1].close,
+    volume: candles[candles.length - 1].volume,
+    tickCount: candles[candles.length - 1].tick_count,
+  } : null);
+
