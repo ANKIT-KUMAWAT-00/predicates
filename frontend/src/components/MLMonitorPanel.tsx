@@ -38,3 +38,47 @@ export const MLMonitorPanel: React.FC<MLMonitorPanelProps> = ({ analysis }) => {
         </span>
       </div>
 
+      {/* Self-Learning Mistake Memory & Manipulation Zone Monitor */}
+      {learner && (
+        <div className="rounded border border-[#243047] bg-[#0b0e14] p-2 text-[11px] tabular-nums space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-slate-200">
+              Mistake-Memory Learner ({learner.total_lessons} lessons · {learner.db_live_lessons} live DB)
+            </span>
+            <span className="text-[10px] text-sky-300 font-semibold">
+              Adapted TP {learner.learned_tp_atr.toFixed(2)} ATR · SL {learner.learned_sl_atr.toFixed(2)} ATR
+            </span>
+          </div>
+          <div className="text-[10px] text-slate-400">
+            Historical Win Rate: <strong className="text-slate-200">{learner.learned_win_rate ?? "N/A"}%</strong>
+            {manipulation && (
+              <>
+                {" · "}
+                Manipulation:{" "}
+                <strong className={manipulation.in_manipulation_zone ? "text-purple-300" : "text-emerald-300"}>
+                  {manipulation.in_manipulation_zone
+                    ? `TRAPPED (${manipulation.zone_low?.toFixed(1)}–${manipulation.zone_high?.toFixed(1)})`
+                    : `CLEAR (ER=${manipulation.efficiency_ratio.toFixed(2)})`}
+                </strong>
+              </>
+            )}
+          </div>
+          {learner.recent_lessons.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {learner.recent_lessons.slice(-4).map((ls, i) => (
+                <span
+                  key={i}
+                  className={`rounded border px-1.5 py-0.5 text-[9px] ${
+                    ls.outcome === "WIN"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                      : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                  }`}
+                >
+                  {ls.side} {ls.outcome} (MFE {ls.mfe_atr.toFixed(1)}R)
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
