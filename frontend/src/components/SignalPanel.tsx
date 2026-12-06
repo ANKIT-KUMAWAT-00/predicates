@@ -129,3 +129,52 @@ export const SignalPanel: React.FC<SignalPanelProps> = ({ decision }) => {
                   </span>
                 </div>
                 <div className="text-slate-200 mb-1">{plan.trigger_condition}</div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                  <span>
+                    Entry:{" "}
+                    <strong className="text-slate-200">
+                      {plan.entry_zone_low.toFixed(2)}–{plan.entry_zone_high.toFixed(2)}
+                    </strong>
+                  </span>
+                  <span>
+                    SL: <strong className="text-rose-300">{plan.stop_loss.toFixed(2)}</strong>
+                  </span>
+                  <span>
+                    TP1:{" "}
+                    <strong className="text-emerald-300">
+                      {(plan.take_profit_1 ?? plan.take_profit).toFixed(2)}
+                    </strong>
+                    {plan.take_profit_1 && plan.take_profit !== plan.take_profit_1
+                      ? ` (TP2 ${plan.take_profit.toFixed(2)})`
+                      : ""}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Diagnostic Matrix */}
+      <dl className="grid grid-cols-1 gap-1 text-[11px]">
+        {[
+          ["Spread", decision.spread_conditions],
+          ["Manipulation", decision.manipulation_status || "CLEAR"],
+          ["News Risk", decision.news_risk],
+          ["News Focus", decision.breaking_news_focus || "—"],
+          ["US Speeches", decision.speech_focus || "—"],
+          ["Momentum", decision.momentum_status],
+          ["S/R Levels", decision.support_resistance_summary],
+          ["ML Ensemble", decision.ml_forecast_summary || "—"],
+          ["Deep TCN-VAE", decision.deep_latent_summary || "—"],
+          ["Self-Learning", decision.learning_summary || "—"],
+        ].map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-2 border-b border-[#182030] py-0.5">
+            <dt className="text-slate-400 shrink-0">{k}</dt>
+            <dd className="text-right text-slate-200 truncate" title={v}>
+              {v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
