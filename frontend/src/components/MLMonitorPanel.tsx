@@ -187,3 +187,67 @@ export const MLMonitorPanel: React.FC<MLMonitorPanelProps> = ({ analysis }) => {
           </div>
         </div>
 
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">Change-Point (PELT / CUSUM)</div>
+          <div className="font-semibold text-slate-100">
+            {regime.bars_since_last_changepoint !== null &&
+            regime.bars_since_last_changepoint !== undefined
+              ? `${regime.bars_since_last_changepoint} bars ago`
+              : "None recent"}
+          </div>
+          <div className="text-[10px] text-slate-400">
+            {regime.changepoints.length} shift(s) in window
+          </div>
+        </div>
+
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">
+            {support_resistance.method} S/R Clusters
+          </div>
+          <div className="font-semibold text-slate-100">
+            {support_resistance.zones.length} scored zones
+          </div>
+          <div className="text-[10px] text-slate-400">
+            ATR(14) = {support_resistance.atr14.toFixed(2)}
+          </div>
+        </div>
+      </div>
+
+      {/* Top S/R Zones Table */}
+      <div className="max-h-36 overflow-auto rounded border border-[#1a2232]">
+        <table className="w-full text-left text-[11px] tabular-nums">
+          <thead className="sticky top-0 bg-[#151c2b] text-[10px] uppercase text-slate-400">
+            <tr>
+              <th className="px-2 py-1">Zone</th>
+              <th className="px-2 py-1 text-right">Range</th>
+              <th className="px-2 py-1 text-right">Touch</th>
+              <th className="px-2 py-1 text-right">Score</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#182030]">
+            {support_resistance.zones.slice(0, 6).map((z) => (
+              <tr key={z.id}>
+                <td
+                  className={`px-2 py-1 font-semibold uppercase ${
+                    z.zone_type === "support"
+                      ? "text-emerald-400"
+                      : z.zone_type === "resistance"
+                      ? "text-rose-400"
+                      : "text-amber-300"
+                  }`}
+                >
+                  {z.zone_type}
+                </td>
+                <td className="px-2 py-1 text-right text-slate-200">
+                  {z.low.toFixed(1)}–{z.high.toFixed(1)}
+                </td>
+                <td className="px-2 py-1 text-right text-slate-300">{z.touches}</td>
+                <td className="px-2 py-1 text-right font-semibold text-sky-300">
+                  {z.score.toFixed(1)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
