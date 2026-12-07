@@ -97,3 +97,48 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({ analysis }
         </div>
       )}
 
+      {/* Multi-Timeframe Alignment */}
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[10px] font-bold uppercase text-slate-400">
+            Multi-Timeframe Alignment
+          </span>
+          <span
+            className={`text-[10px] font-semibold ${
+              mtf.conflict_detected ? "text-amber-300" : "text-emerald-300"
+            }`}
+          >
+            {mtf.alignment_state.replaceAll("_", " ")}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-1">
+          {mtf.biases.map((b) => (
+            <div
+              key={b.timeframe}
+              className="rounded border border-[#1a2232] bg-[#0b0e14] p-1.5 text-center"
+            >
+              <div className="text-[10px] text-slate-400 uppercase">{b.timeframe}</div>
+              <div
+                className={`text-[11px] font-bold ${
+                  b.structure === "BULLISH"
+                    ? "text-emerald-400"
+                    : b.structure === "BEARISH"
+                    ? "text-rose-400"
+                    : "text-slate-300"
+                }`}
+              >
+                {b.structure}
+              </div>
+            </div>
+          ))}
+        </div>
+        {mtf.conflict_detected && (
+          <div className="mt-1.5 flex items-start gap-1.5 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] text-sky-200">
+            <AlertOctagon className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{mtf.explanation}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
