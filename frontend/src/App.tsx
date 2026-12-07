@@ -131,3 +131,53 @@ export function App() {
         }
       };
 
+      ws.onerror = () => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pingTimer) window.clearInterval(pingTimer);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    };
+  }, []);
+
+  const handleSwitchProvider = async (providerId: string, symbol?: string) => {
+    const res = await fetch("/api/v1/provider", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider_id: providerId, symbol }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(err.detail || "Failed to switch provider");
+      return;
+    }
+    const data = await res.json();
+    setCandles([]);
+    setQuote(null);
+    setAnalysis(null);
+    if (data.status) setStatus(data.status);
+    await loadCandlesAndAnalysis(timeframe, true);
+  };
+
+  return (
+    <div className="flex min-h-dvh lg:h-dvh flex-col bg-[#0b0e14] text-slate-100">
+      <TopBar
+        status={status}
+        quote={quote}
+        timeframe={timeframe}
+        onTimeframeChange={setTimeframe}
+        onSwitchProvider={handleSwitchProvider}
+        onRefresh={() => loadCandlesAndAnalysis(timeframe, true)}
+        wsConnected={wsConnected}
+      />
+
