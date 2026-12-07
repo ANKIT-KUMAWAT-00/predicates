@@ -91,3 +91,43 @@ export function App() {
         }, 15000);
       };
 
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "pong") return;
+          if (msg.status) setStatus(msg.status);
+          if (msg.quote) {
+            if (activeProviderRef.current && msg.quote.provider !== activeProviderRef.current) {
+              return;
+            }
+            setQuote(msg.quote);
+          }
+          if (msg.type === "market_update" && msg.candles) {
+            const updated: Candle | undefined = msg.candles[timeframeRef.current];
+            if (updated && (!activeProviderRef.current || updated.provider === activeProviderRef.current)) {
+              setCandles((prev) => {
+                if (prev.length === 0) return [updated];
+                const last = prev[prev.length - 1];
+                if (last.time === updated.time) {
+                  return [...prev.slice(0, -1), updated];
+                }
+                if (updated.time > last.time) {
+                  return [...prev, updated];
+                }
+                return prev;
+              });
+            }
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (pingTimer) window.clearInterval(pingTimer);
+        if (!disposed) {
+          reconnectTimer = window.setTimeout(connect, 2000);
+        }
+      };
+
