@@ -100,3 +100,74 @@ export const CalendarPanel: React.FC<CalendarPanelProps> = ({ fundamentals }) =>
             </span>
           </div>
 
+          {news.breaking_focus && (
+            <div className="rounded border border-[#2a3852] bg-[#111622] p-2 text-[11px]">
+              <div className="flex items-start justify-between gap-2">
+                <a
+                  href={news.breaking_focus.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-slate-100 hover:text-amber-300 inline-flex items-center gap-1"
+                >
+                  <span>{news.breaking_focus.title}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+                <span
+                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold ${impactPill(
+                    news.breaking_focus.impact
+                  )}`}
+                >
+                  {news.breaking_focus.impact.replace("_FOR_GOLD", "")}
+                </span>
+              </div>
+              <div className="mt-1 text-[10px] text-amber-300">
+                <strong>Expected XAUUSD Effect:</strong> {news.breaking_focus.expected_market_effect}
+              </div>
+              <p className="mt-1 text-[10px] text-slate-400">
+                {news.breaking_focus.extracted_summary}
+              </p>
+              <div className="mt-1 text-[9px] text-slate-500">
+                {news.breaking_focus.source} · {news.breaking_focus.published_ist} ({news.breaking_focus.age_minutes}m ago)
+              </div>
+            </div>
+          )}
+
+          <div className="max-h-40 overflow-auto space-y-1 pr-1">
+            {news.articles.slice(0, 8).map((art, i) => (
+              <div
+                key={i}
+                className="flex items-start justify-between gap-2 border-t border-[#182030] pt-1 text-[10px]"
+              >
+                <div className="min-w-0">
+                  <a
+                    href={art.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-slate-200 hover:text-amber-300 font-medium block truncate"
+                    title={art.extracted_summary}
+                  >
+                    {art.title}
+                  </a>
+                  <div className="text-slate-400 truncate">
+                    {art.source} · {art.age_minutes}m ago — {art.expected_market_effect}
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded border px-1 py-0.5 text-[9px] font-semibold tabular-nums ${impactPill(
+                    art.impact
+                  )}`}
+                >
+                  {art.impact === "BULLISH_FOR_GOLD"
+                    ? `BULL ${art.impact_score >= 0 ? "+" : ""}${art.impact_score.toFixed(1)}`
+                    : art.impact === "BEARISH_FOR_GOLD"
+                    ? `BEAR ${art.impact_score.toFixed(1)}`
+                    : art.impact === "MIXED_VOLATILITY"
+                    ? "VOLATILE"
+                    : "NEUTRAL"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
