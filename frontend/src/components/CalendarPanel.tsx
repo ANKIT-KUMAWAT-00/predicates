@@ -171,3 +171,47 @@ export const CalendarPanel: React.FC<CalendarPanelProps> = ({ fundamentals }) =>
         </div>
       )}
 
+      {fundamentals.limitations && (
+        <div className="rounded border border-[#222d42] bg-[#0b0e14] px-2 py-1 text-[10px] text-slate-400">
+          {fundamentals.limitations}
+        </div>
+      )}
+
+      {/* US & Federal Reserve Speeches Monitor */}
+      {speeches && (
+        <div className="rounded border border-[#222e44] bg-[#0b0e14] p-2 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+              <Mic className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              US & Federal Reserve Speeches / Policy Remarks
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 text-[10px] font-bold tabular-nums ${impactPill(
+                speeches.overall_tone
+              )}`}
+            >
+              TONE: {speeches.overall_tone} ({speeches.tone_score >= 0 ? "+" : ""}
+              {speeches.tone_score.toFixed(2)})
+            </span>
+          </div>
+          {speeches.top_speech && (
+            <div className="rounded border border-[#2a3852] bg-[#111622] p-1.5 text-[10px]">
+              <div className="flex items-start justify-between gap-2">
+                <a
+                  href={speeches.top_speech.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-slate-100 hover:text-amber-300"
+                >
+                  {speeches.top_speech.title}
+                </a>
+                <span
+                  className={`shrink-0 rounded border px-1 py-0.5 text-[9px] font-semibold ${impactPill(
+                    speeches.top_speech.policy_tone
+                  )}`}
+                >
+                  {speeches.top_speech.policy_tone}
+                </span>
+              </div>
+              <div className="mt-0.5 text-amber-300">
+                {speeches.top_speech.expected_market_effect}
