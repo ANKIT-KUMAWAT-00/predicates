@@ -254,3 +254,72 @@ export const CalendarPanel: React.FC<CalendarPanelProps> = ({ fundamentals }) =>
         </div>
       )}
 
+      {/* Economic Calendar Table */}
+      <div className="table-wrapper max-h-44 overflow-auto rounded border border-[#1a2232]">
+        <table className="w-full text-left text-[11px] tabular-nums">
+          <thead className="sticky top-0 bg-[#151c2b] text-[10px] uppercase text-slate-400">
+            <tr>
+              <th className="px-2 py-1">Time (IST)</th>
+              <th className="px-2 py-1">Event</th>
+              <th className="px-2 py-1">Imp</th>
+              <th className="px-2 py-1 text-right">Prev</th>
+              <th className="px-2 py-1 text-right">Fcst</th>
+              <th className="px-2 py-1 text-right">Act</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#182030]">
+            {fundamentals.upcoming_events.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-2 py-3 text-center text-slate-400">
+                  No high/medium USD macro releases in feed window.
+                </td>
+              </tr>
+            ) : (
+              fundamentals.upcoming_events.slice(0, 12).map((ev, i) => (
+                <tr key={i} className="hover:bg-[#161e2e]">
+                  <td className="px-2 py-1 text-slate-300 whitespace-nowrap">
+                    {ev.release_time_ist.replace(" IST", "")}
+                  </td>
+                  <td className="px-2 py-1 text-slate-100">{ev.title}</td>
+                  <td className="px-2 py-1">
+                    <span
+                      className={`rounded px-1 text-[10px] font-semibold ${
+                        ev.impact === "High"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      {ev.impact}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1 text-right text-slate-400">{ev.previous || "—"}</td>
+                  <td className="px-2 py-1 text-right text-slate-300">{ev.forecast || "—"}</td>
+                  <td className="px-2 py-1 text-right font-semibold text-emerald-300">
+                    {ev.actual || "—"}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Recent Fed Monetary Policy RSS */}
+      {fundamentals.fed_announcements.length > 0 && (
+        <div>
+          <div className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase text-slate-400 mb-1">
+            <Calendar className="h-3 w-3" aria-hidden="true" />
+            Federal Reserve Monetary Releases
+          </div>
+          <ul className="space-y-0.5 text-[11px] text-slate-300">
+            {fundamentals.fed_announcements.slice(0, 3).map((f, idx) => (
+              <li key={idx} className="truncate">
+                • {f.title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+};
