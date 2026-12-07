@@ -45,3 +45,58 @@ export const CalendarPanel: React.FC<CalendarPanelProps> = ({ fundamentals }) =>
         <span className="text-[10px] text-slate-400">{fundamentals.last_refresh_ist}</span>
       </div>
 
+      {/* Macro Drivers: DXY, US10Y, Real Yield */}
+      <div className="grid grid-cols-3 gap-1.5 tabular-nums">
+        {metrics.map((m) => (
+          <div
+            key={m.symbol}
+            title={m.note}
+            className="rounded border border-[#1a2232] bg-[#0b0e14] p-2"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] text-slate-400 truncate">{m.name}</span>
+              <span
+                className={`text-[9px] px-1 rounded ${
+                  m.status === "VERIFIED"
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-slate-700/50 text-slate-400"
+                }`}
+              >
+                {m.status}
+              </span>
+            </div>
+            <div className="mt-0.5 text-sm font-bold text-slate-100">
+              {m.value !== null && m.value !== undefined ? `${m.value}${m.unit === "%" ? "%" : ""}` : "Unavailable"}
+            </div>
+            <div className="text-[10px] text-slate-400">
+              {m.change_pct !== null && m.change_pct !== undefined
+                ? `${m.change_pct >= 0 ? "+" : ""}${m.change_pct.toFixed(2)}%`
+                : m.gold_bias}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Live Scraped Gold & Macro News Impact Section */}
+      {news && (
+        <div className="rounded border border-[#222e44] bg-[#0b0e14] p-2 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+              <Newspaper className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+              Live Gold & Macro News Scraper
+              {news.breaking_news_active && (
+                <span className="rounded bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.2 text-[9px] text-rose-300">
+                  BREAKING FOCUS
+                </span>
+              )}
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 text-[10px] font-bold tabular-nums ${impactPill(
+                news.sentiment
+              )}`}
+            >
+              NEWS BIAS: {news.sentiment} ({news.sentiment_score >= 0 ? "+" : ""}
+              {news.sentiment_score.toFixed(2)})
+            </span>
+          </div>
+
