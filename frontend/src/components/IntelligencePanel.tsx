@@ -64,3 +64,36 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({ analysis }
         </div>
       </div>
 
+      {/* Breakout / Retest / Liquidity Sweeps */}
+      <dl className="space-y-1 text-[11px]">
+        <div className="flex justify-between gap-2 border-b border-[#182030] py-0.5">
+          <dt className="text-slate-400">Breakout</dt>
+          <dd className="text-right text-slate-200">
+            {breakout.latest_breakout
+              ? `${breakout.latest_breakout.direction} ${breakout.latest_breakout.status} (${breakout.latest_breakout.level_price.toFixed(2)})`
+              : "NONE"}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2 border-b border-[#182030] py-0.5">
+          <dt className="text-slate-400">Retest</dt>
+          <dd className="text-right text-slate-200">
+            {retest.status !== "NONE"
+              ? `${retest.direction.replace("_", " ")} (${retest.status})`
+              : "NONE"}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2 border-b border-[#182030] py-0.5">
+          <dt className="text-slate-400">Liquidity Sweeps</dt>
+          <dd className="text-right text-amber-300">
+            {fakeout.liquidity_sweeps_count} recent
+          </dd>
+        </div>
+      </dl>
+
+      {fakeout.liquidity_sweeps_count > 0 && (
+        <div className="flex items-start gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-200">
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{fakeout.sweep_guidance}</span>
+        </div>
+      )}
+
