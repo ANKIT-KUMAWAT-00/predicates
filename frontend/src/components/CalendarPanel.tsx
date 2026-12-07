@@ -215,3 +215,42 @@ export const CalendarPanel: React.FC<CalendarPanelProps> = ({ fundamentals }) =>
               </div>
               <div className="mt-0.5 text-amber-300">
                 {speeches.top_speech.expected_market_effect}
+              </div>
+              <div className="mt-0.5 text-slate-500">
+                {speeches.top_speech.speaker_or_source} · {speeches.top_speech.published_ist} ({speeches.top_speech.age_hours}h ago)
+              </div>
+            </div>
+          )}
+          <div className="max-h-28 overflow-auto space-y-1 pr-1">
+            {speeches.speeches.slice(0, 6).map((sp, idx) => (
+              <div
+                key={idx}
+                className="flex items-start justify-between gap-2 border-t border-[#182030] pt-1 text-[10px]"
+              >
+                <div className="min-w-0">
+                  <a
+                    href={sp.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-slate-200 hover:text-amber-300 block truncate"
+                    title={sp.excerpt}
+                  >
+                    {sp.title}
+                  </a>
+                  <div className="text-slate-500 truncate">
+                    {sp.category.replace("_", " ")} · {sp.speaker_or_source} · {sp.age_hours}h ago
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded border px-1 py-0.5 text-[9px] font-semibold ${impactPill(
+                    sp.policy_tone
+                  )}`}
+                >
+                  {sp.policy_tone}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
