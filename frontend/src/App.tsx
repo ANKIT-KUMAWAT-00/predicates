@@ -181,3 +181,42 @@ export function App() {
         wsConnected={wsConnected}
       />
 
+      {errorMsg && (
+        <div
+          role="alert"
+          className="border-b border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs text-rose-200"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2 p-2">
+        {/* Left: Live Chart + Macro/Calendar */}
+        <div className="lg:col-span-8 flex flex-col gap-2 min-h-0">
+          <div className="flex-1 min-h-[440px]">
+            <LiveChart
+              candles={candles}
+              overlays={overlays}
+              zones={analysis?.support_resistance.zones || []}
+              keyLevels={analysis?.key_levels || []}
+              markers={analysis?.chart_markers || []}
+              quality={quality}
+              symbol={status?.symbol || "XAUUSD"}
+              timeframe={timeframe}
+            />
+          </div>
+          <CalendarPanel fundamentals={analysis?.fundamentals || null} />
+        </div>
+
+        {/* Right: Signals, Intelligence, ML Monitoring */}
+        <aside className="lg:col-span-4 flex flex-col gap-2 min-h-0 panel-scroll">
+          <SignalPanel decision={analysis?.decision || null} />
+          <IntelligencePanel analysis={analysis} />
+          <MLMonitorPanel analysis={analysis} />
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+export default App;
