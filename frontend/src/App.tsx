@@ -39,3 +39,55 @@ export function App() {
         fetch(`/api/v1/analysis?timeframe=${encodeURIComponent(tf)}&limit=300`),
       ]);
 
+      if (!candlesRes.ok) {
+        const err = await candlesRes.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${candlesRes.status}`);
+      }
+      const cData = await candlesRes.json();
+      setCandles(cData.candles || []);
+      setQuality(cData.quality || null);
+      setOverlays(cData.indicators || null);
+      if (cData.status) setStatus(cData.status);
+
+      if (analysisRes.ok) {
+        const aData: AnalysisResponse = await analysisRes.json();
+        setAnalysis(aData);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load market data");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCandlesAndAnalysis(timeframe, false);
+    const interval = window.setInterval(() => {
+      loadCandlesAndAnalysis(timeframeRef.current, false);
+    }, 25000);
+    return () => window.clearInterval(interval);
+  }, [timeframe, loadCandlesAndAnalysis]);
+
+  // Persistent WebSocket for sub-second live quotes and forming candle updates
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let disposed = false;
+
+    const connect = () => {
+      if (disposed) return;
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${window.location.host}/ws/market`);
+
+      ws.onopen = () => {
+        if (disposed) {
+          ws?.close();
+          return;
+        }
+        setWsConnected(true);
+        pingTimer = window.setInterval(() => {
+          if (ws?.readyState === WebSocket.OPEN) {
+            ws.send("ping");
+          }
+        }, 15000);
+      };
+
