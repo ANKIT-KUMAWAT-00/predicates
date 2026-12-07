@@ -37,3 +37,30 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({ analysis }
         <span className="text-[11px] text-slate-400">{analysis.timeframe.toUpperCase()}</span>
       </div>
 
+      {/* Key States */}
+      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">Regime (HMM)</div>
+          <div className="font-semibold text-sky-300">{regime.regime.replaceAll("_", " ")}</div>
+        </div>
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">Volatility Pct</div>
+          <div className="font-semibold text-slate-200 tabular-nums">
+            {regime.volatility_percentile.toFixed(0)}th pct ({retest.volatility_state})
+          </div>
+        </div>
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">Market Structure</div>
+          <div className="font-semibold text-slate-100">{market_structure.trend_structure}</div>
+          <div className="text-[10px] text-slate-400 truncate">
+            {market_structure.sequence.slice(-5).join(" → ") || "—"}
+          </div>
+        </div>
+        <div className="rounded border border-[#1a2232] bg-[#0b0e14] p-2">
+          <div className="text-[10px] text-slate-400">Fakeout Risk</div>
+          <span className={`mt-0.5 inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${riskBadge}`}>
+            {fakeout.risk_level} · {fakeout.trap_detected}
+          </span>
+        </div>
+      </div>
+
