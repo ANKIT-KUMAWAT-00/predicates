@@ -170,3 +170,21 @@ def test_full_ml_and_decision_and_backtest_pipeline():
     assert dec.oos_calibrated_win_rate is None  # not calibrated when oos_calibration omitted
 
 
+def test_news_causal_impact_classification():
+    imp_bear, score_bear, drivers_bear, _ = classify_news_impact(
+        "Gold drops 1% as investors anticipate Fed rate hike",
+        "Rising US Treasury yields and a stronger dollar weigh on bullion ahead of FOMC.",
+    )
+    assert imp_bear == "BEARISH_FOR_GOLD"
+    assert score_bear < -0.3
+    assert len(drivers_bear) >= 1
+
+    imp_bull, score_bull, drivers_bull, _ = classify_news_impact(
+        "Gold surges as Treasury yields drop on dovish Fed rate cut bets",
+        "Central bank gold reserves accumulation and weaker USD lift XAUUSD.",
+    )
+    assert imp_bull == "BULLISH_FOR_GOLD"
+    assert score_bull > 0.3
+    assert len(drivers_bull) >= 1
+
+
