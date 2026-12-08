@@ -19,3 +19,26 @@ Real-time Gold/USD market intelligence terminal with TradingView Lightweight Cha
 5. **OANDA v20 (`oanda`) & Twelve Data (`twelvedata`)**:
    - Supported via `.env` (`OANDA_API_KEY`, `OANDA_ACCOUNT_ID`, `TWELVEDATA_API_KEY`) for true Spot `XAU_USD` historical + live feeds.
 
+## Local Development
+
+```bash
+# 1. Backend
+.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
+
+# 2. Frontend
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+Open `http://127.0.0.1:5173/`.
+
+## Docker Compose (PostgreSQL + Redis + FastAPI + Vite)
+
+```bash
+docker compose up --build
+```
+
+## Tests
+
+```bash
+.venv/bin/pytest -v
+```
