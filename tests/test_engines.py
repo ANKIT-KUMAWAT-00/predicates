@@ -103,3 +103,70 @@ def test_mtf_conflict_detection():
     assert "retracement" in mtf.explanation.lower()
 
 
+def test_full_ml_and_decision_and_backtest_pipeline():
+    candles = _build_structured_candles(180, trend_per_bar=0.25)
+    overlays = build_chart_overlays(candles)
+    structure = analyze_market_structure(candles, Timeframe.M5)
+    sr_dbscan = cluster_support_resistance(candles, Timeframe.M5, swings=structure.swings, use_hdbscan=False)
+    sr_hdbscan = cluster_support_resistance(candles, Timeframe.M5, swings=structure.swings, use_hdbscan=True)
+
+    assert len(structure.swings) > 0
+    assert len(sr_dbscan.zones) > 0
+    assert sr_hdbscan.method in {"HDBSCAN", "DBSCAN"}
+
+    bo = detect_breakouts(candles, sr_dbscan.zones, Timeframe.M5)
+    rt = analyze_retest(candles, bo.latest_breakout, Timeframe.M5)
+    fk = detect_fakeouts(candles, structure, bo, Timeframe.M5)
+    reg = analyze_market_regime(candles, Timeframe.M5)
+    anom = detect_anomalies(candles, Timeframe.M5)
+    mtf = analyze_multi_timeframe(
+        {Timeframe.H1: candles, Timeframe.M15: candles, Timeframe.M5: candles, Timeframe.M1: candles}
+    )
+
+    assert reg.model_health == "HEALTHY"
+    assert len(reg.hmm_state_probabilities) >= 3
+    assert len(reg.pca_explained_variance) >= 2
+    assert anom.ae_threshold_p95 >= 0.0
+
+    # Verify strict S/R zone bounds & nearest_support / nearest_resistance separation
+    if sr_dbscan.nearest_support is not None:
+        assert sr_dbscan.nearest_support.zone_type == "support"
+        assert sr_dbscan.nearest_support.high < sr_dbscan.current_price
+    if sr_dbscan.nearest_resistance is not None:
+        assert sr_dbscan.nearest_resistance.zone_type == "resistance"
+        assert sr_dbscan.nearest_resistance.low > sr_dbscan.current_price
+
+    ml_fc = run_ml_forecaster(candles, Timeframe.M5, spread=0.50)
+    assert ml_fc.model_status in {"TRAINED", "UNVERIFIED_EDGE"}
+    assert abs((ml_fc.prob_up + ml_fc.prob_down + ml_fc.prob_neutral) - 1.0) < 0.02
+
+    deep_u = run_deep_unsupervised(candles, Timeframe.M5, spread=0.50)
+    assert deep_u.model_status == "TRAINED"
+    assert deep_u.latent_dim == 8
+    assert len(deep_u.latent_vector) == 8
+    assert len(deep_u.clusters) >= 1
+
+    bt = run_walk_forward_backtest(candles, Timeframe.M5, spread=0.50)
+    assert bt.walk_forward_folds == 3
+    assert bt.total_bars_tested > 0
+
+    quote = QuoteTick.from_bid_ask("swissquote", "XAU/USD", 3745.0, 3745.5)
+    dec = evaluate_decision(
+        current_price=candles[-1].close,
+        atr14=float(overlays["latest"]["atr14"] or 2.0),
+        indicators_latest=overlays["latest"],
+        structure=structure,
+        sr=sr_dbscan,
+        breakout=bo,
+        retest=rt,
+        fakeout=fk,
+        regime=reg,
+        anomaly=anom,
+        mtf=mtf,
+        quote=quote,
+        ml_forecast=ml_fc,
+    )
+    assert dec.decision in {"BUY", "SELL", "WAIT", "NO TRADE"}
+    assert dec.oos_calibrated_win_rate is None  # not calibrated when oos_calibration omitted
+
+
