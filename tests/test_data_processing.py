@@ -39,3 +39,22 @@ def test_resample_1m_to_5m():
     assert m5[0].tick_count == 15
 
 
+def test_apply_tick_updates_and_rolls_candle():
+    candles = []
+    t1 = QuoteTick.from_bid_ask("swissquote", "XAU/USD", 3750.0, 3750.5, timestamp_ms=1700000110_000)
+    candles, bar1 = apply_tick_to_candles(candles, t1, Timeframe.M1)
+    assert len(candles) == 1
+    assert bar1.close == 3750.25
+    assert not bar1.is_closed
+
+    t2 = QuoteTick.from_bid_ask("swissquote", "XAU/USD", 3751.0, 3751.5, timestamp_ms=1700000130_000)
+    candles, bar2 = apply_tick_to_candles(candles, t2, Timeframe.M1)
+    assert len(candles) == 1
+    assert bar2.high == 3751.25
+    assert bar2.tick_count == 2
+
+    t3 = QuoteTick.from_bid_ask("swissquote", "XAU/USD", 3749.0, 3749.5, timestamp_ms=1700000165_000)
+    candles, bar3 = apply_tick_to_candles(candles, t3, Timeframe.M1)
+    assert len(candles) == 2
+    assert candles[0].is_closed is True
+    assert bar3.open == 3749.25
