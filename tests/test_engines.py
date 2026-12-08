@@ -84,3 +84,22 @@ def test_wick_only_breakout_is_never_confirmed():
     assert bo.latest_breakout.status != "CONFIRMED"
 
 
+def test_mtf_conflict_detection():
+    bear_1h = _build_structured_candles(100, trend_per_bar=-0.6)
+    bear_15m = _build_structured_candles(100, trend_per_bar=-0.4)
+    bull_5m = _build_structured_candles(100, trend_per_bar=0.5)
+    bull_1m = _build_structured_candles(100, trend_per_bar=0.4)
+
+    mtf = analyze_multi_timeframe(
+        {
+            Timeframe.H1: bear_1h,
+            Timeframe.M15: bear_15m,
+            Timeframe.M5: bull_5m,
+            Timeframe.M1: bull_1m,
+        }
+    )
+    assert mtf.conflict_detected is True
+    assert mtf.alignment_state == "PULLBACK_IN_BEARISH_TREND"
+    assert "retracement" in mtf.explanation.lower()
+
+
