@@ -24,3 +24,18 @@ def test_sanitize_deduplicates_drops_invalid_and_flags_gaps():
     assert cleaned[0].close == 2002
 
 
+def test_resample_1m_to_5m():
+    base = [
+        Candle(time=1700000100 + i * 60, open=2000 + i, high=2005 + i, low=1998 + i, close=2001 + i, volume=2.0, tick_count=3, is_closed=True)
+        for i in range(5)
+    ]
+    m5 = resample_candles(base, Timeframe.M5, "swissquote", "XAU/USD")
+    assert len(m5) == 1
+    assert m5[0].open == 2000
+    assert m5[0].high == 2009
+    assert m5[0].low == 1998
+    assert m5[0].close == 2005
+    assert m5[0].volume == 10.0
+    assert m5[0].tick_count == 15
+
+
