@@ -53,3 +53,34 @@ def _build_structured_candles(n: int = 160, trend_per_bar: float = 0.25) -> List
     return candles
 
 
+def test_wick_only_breakout_is_never_confirmed():
+    candles = _build_structured_candles(60, trend_per_bar=0.0)
+    # Force final bar to wick above resistance at 3710.0 but close back below at 3708.5
+    last = candles[-1]
+    candles[-2] = candles[-2].model_copy(update={"close": 3708.0, "high": 3709.0, "low": 3706.0, "open": 3707.0})
+    candles[-1] = last.model_copy(update={"open": 3708.0, "high": 3714.0, "low": 3707.5, "close": 3708.5})
+
+    zones = [
+        SRZone(
+            id="res_1",
+            zone_type="resistance",
+            low=3709.0,
+            high=3710.0,
+            center=3709.5,
+            touches=4,
+            rejection_strength=0.6,
+            historical_reaction_atr=1.5,
+            distance_pct=0.05,
+            recency_score=0.9,
+            timeframe="5m",
+            score=82.0,
+            last_touch_time=candles[-5].time,
+            clustering_method="DBSCAN",
+        )
+    ]
+    bo = detect_breakouts(candles, zones, Timeframe.M5, lookback_bars=5)
+    assert bo.latest_breakout is not None
+    assert bo.latest_breakout.wick_only is True
+    assert bo.latest_breakout.status != "CONFIRMED"
+
+
