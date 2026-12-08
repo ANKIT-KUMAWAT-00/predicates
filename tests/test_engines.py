@@ -188,3 +188,66 @@ def test_news_causal_impact_classification():
     assert len(drivers_bull) >= 1
 
 
+async def test_manipulation_zone_and_mistake_memory_learner():
+    # Construct choppy range-bound candles (manipulation box)
+    chop: List[Candle] = []
+    t0 = 1700000000
+    for i in range(120):
+        # Oscillate tightly around 3735 +/- 3 with big wicks
+        mid = 3735.0 + (2.5 if i % 2 == 0 else -2.5)
+        o = mid - 0.5
+        c = mid + 0.4
+        h = max(o, c) + 2.2
+        l = min(o, c) - 2.2
+        chop.append(
+            Candle(
+                time=t0 + i * 300,
+                open=o,
+                high=h,
+                low=l,
+                close=c,
+                volume=50.0,
+                tick_count=20,
+                is_closed=True,
+                provider="test",
+                symbol="XAUUSD",
+                timeframe=Timeframe.M5,
+            )
+        )
+    manip = detect_manipulation_zone(chop, Timeframe.M5)
+    assert manip.in_manipulation_zone is True
+    assert manip.efficiency_ratio < 0.25
+
+    from data_processing.processor import candles_to_dataframe
+    from indicators.technical import compute_indicators_df
+
+    ind_df = compute_indicators_df(candles_to_dataframe(chop))
+    fv = build_setup_feature_vector(ind_df, len(ind_df) - 1)
+    learner = await evaluate_and_learn(
+        storage=None,
+        provider="test",
+        symbol="XAUUSD",
+        candles=chop,
+        timeframe=Timeframe.M5,
+        current_features=fv,
+    )
+    assert learner.learned_tp_atr >= 0.9
+    assert learner.learned_tp_atr <= 2.2
+
+
+def test_us_speech_tone_classification():
+    tone_h, imp_h, sc_h, _ = classify_speech_tone(
+        "Fed Chair warns inflation remains sticky, rate hike on table",
+        "Monetary policy must stay restrictive and higher for longer.",
+    )
+    assert tone_h == "HAWKISH"
+    assert imp_h == "BEARISH_FOR_GOLD"
+    assert sc_h < -0.3
+
+    tone_d, imp_d, sc_d, _ = classify_speech_tone(
+        "FOMC governor signals rate cut on cooling labor market",
+        "Accommodative policy and easing warranted as jobs growth slows.",
+    )
+    assert tone_d == "DOVISH"
+    assert imp_d == "BULLISH_FOR_GOLD"
+    assert sc_d > 0.3
